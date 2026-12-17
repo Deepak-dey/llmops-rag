@@ -75,7 +75,7 @@ data/docs/      # source documents (public only)
 | 1 | Done | Baseline RAG: ingest, retrieve, generate, logging |
 | 2 | Next | Langfuse tracing on retrieve and generate, trace ID in logs |
 
-Day 1 notes: `[fill in two sentences: what you built, and what breaks without chunk overlap or the "say you don't know" instruction]`
+Day 1 notes: `[retrive , log and ingest done ]`
 
 ## Roadmap
 
