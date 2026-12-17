@@ -10,9 +10,9 @@ A small retrieval-augmented generation (RAG) service, built to practise the oper
 
 ## Documents used
 
-`[fill in: name of the public docs you ingested, and their license]`
+Documentation pages from the [MLflow](https://github.com/mlflow/mlflow) project (Apache License 2.0, copyright Databricks, Inc.), copied unmodified on 2026-12-17. This project is not affiliated with or endorsed by MLflow or Databricks.
 
-Only public documents are used. No private or employer data is in this repo.
+Only openly licensed public documents are used, listed with their source and license in [`data/docs/NOTICE.md`](data/docs/NOTICE.md). No private, employer or confidential data is in this repo. The ingested documents are third-party material: they are not covered by this repo's license and remain under their original license and copyright.
 
 ## Quickstart
 
@@ -107,4 +107,8 @@ Day 1 notes: `[fill in two sentences: what you built, and what breaks without ch
 
 ## License
 
-Code: `[choose a license]`. Ingested documents keep their own original license.
+- **Code in this repo:** [MIT License](LICENSE).
+- **Ingested documents in `data/docs/`:** not covered by the MIT License. Each remains under its original license and copyright, as recorded in `data/docs/NOTICE.md`, with credit to the original authors.
+- **Dependencies:** each library keeps its own license.
+
+Nothing here is legal advice.
