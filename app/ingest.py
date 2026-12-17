@@ -24,7 +24,7 @@ def main():
         for i , c in enumerate(chunk(p.read_text(errors="ignore"))):
             ids.append(f"{p}:{i}"); docs.append(c); metas.append({"source": str(p)})
     col.upsert(ids=ids, documents=docs, metadatas=metas)
-    log.info("indexed %d documents", len(ids), "data/docs")
+    log.info("indexed %d documents from %s", len(ids), "data/docs")
 
 
 if __name__ == "__main__":

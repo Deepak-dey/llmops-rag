@@ -1,7 +1,7 @@
 import logging
 import os
 
-def get_logger(name: str) -> logging.logger:
+def get_logger(name: str) -> logging.Logger:
     """Get a logger instance with the specified name."""
     
     root = logging.getLogger()

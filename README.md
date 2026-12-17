@@ -72,10 +72,10 @@ data/docs/      # source documents (public only)
 
 | Day | Status | What was done |
 |---|---|---|
-| 1 | Done | Baseline RAG: ingest, retrieve, generate, logging |
-| 2 | Next | Langfuse tracing on retrieve and generate, trace ID in logs |
+| 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
+| 2 | Next | Langfuse tracing on `retrieve` and `generate`, trace ID in logs |
 
-Day 1 notes: `[retrive , log and ingest done ]`
+Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
 ## Roadmap
 
