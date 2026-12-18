@@ -83,7 +83,7 @@ LICENSE         # MIT, for the code in this repo
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
-| 3 | Next | Hand-written golden eval set (25 to 30 questions) |
+| 3 | Next | Hand-written golden eval set (25 to 30 questions), each tagged with an edge-case category (answerable, out_of_scope, multi_hop, exact_match, ambiguous, partial, injection, typo) |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -117,8 +117,20 @@ Day 2 notes: Each request now produces one trace named `ask` with a retrieve spa
 - [ ] Each change measured against the golden set, with before/after numbers
 - [ ] Failure analysis: which questions fail and why
 
-### Phase 4: Scale (500 to 5M+ chunks, and high traffic)
-Starts only after the golden set and eval gate exist, so every scaling change (quantization, ANN indexes, caching) can be checked for quality loss.
+### Phase 4: Edge cases and hardening
+Each edge case below gets a golden-set question or a unit test first, then a fix, so it is measured and not assumed. See the full list in [Edge cases](#edge-cases).
+- [ ] Golden set tagged by category, with 2 to 3 questions per category
+- [ ] Unit tests: empty query, index not built, non-English query, empty or binary file in the corpus
+- [ ] Relevance threshold so irrelevant chunks are not passed to the model
+- [ ] Stale-chunk cleanup when a document shrinks or is deleted
+- [ ] Retries with backoff, timeouts and a safe fallback message for provider errors
+- [ ] Tracing wrapper that can never break answering (Langfuse down)
+- [ ] Prompt-injection test cases (in documents and in questions)
+- [ ] Context-length guard and cost cap per request
+- [ ] Personal data kept out of logs and traces
+
+### Phase 5: Scale (500 to 5M+ chunks, and high traffic)
+Starts only after the golden set, eval gate and hardening exist, so every scaling change (quantization, ANN indexes, caching) can be checked for quality loss and failure behaviour.
 - [ ] Capacity math written up: memory per vector count, index overhead, ingest throughput, LLM concurrency and cost per query
 - [ ] Production vector store (pgvector, Qdrant or Milvus) replacing local Chroma
 - [ ] Queue-based, idempotent, batched ingestion with incremental re-indexing
@@ -126,6 +138,34 @@ Starts only after the golden set and eval gate exist, so every scaling change (q
 - [ ] Load test (Locust or k6) with a stubbed LLM first: p50, p95, p99 latency
 - [ ] Caching (exact and semantic), async workers, autoscaling on queue depth, provider fallback
 - [ ] Results table in this README stating which sizes were actually run and which were extrapolated
+
+## Edge cases
+
+Status is honest: nothing below is handled yet unless marked. "In current code" means the baseline has this problem today.
+
+| Area | Edge case | In current code? | Planned handling | Status |
+|---|---|---|---|---|
+| Ingestion | Empty, binary, huge or badly encoded files; `errors="ignore"` silently drops characters | Yes | Skip and log bad files, count dropped characters | Planned |
+| Ingestion | Stale chunks: IDs are `path:i`, so a shrunk or deleted file leaves old chunks behind | Yes | Delete a file's chunks before re-upserting | Planned |
+| Ingestion | Duplicate and near-duplicate documents crowd the top-k | Yes | Content-hash dedupe | Planned |
+| Ingestion | Chunks cut through code blocks, tables or MDX components; frontmatter and JSX noise | Yes | Structure-aware chunking, strip noise | Planned |
+| Ingestion | Upsert batch size limit as the corpus grows | Not yet | Batched upserts | Planned |
+| Retrieval | No relevance threshold: k results are always returned, even for unrelated questions | Yes | Distance threshold, tuned on the golden set | Planned |
+| Retrieval | Empty, one-word, ambiguous or misspelled queries | Yes | Input validation, query tests | Planned |
+| Retrieval | Exact-match needs (function names, error codes, versions) where embeddings are weak | Yes | Hybrid search (Phase 3) | Planned |
+| Retrieval | Multi-hop questions spanning two documents | Yes | Measure first, then multi-query or reranking | Planned |
+| Retrieval | Conflicting chunks from different doc versions | Not yet | Version metadata and filters | Planned |
+| Retrieval | Non-English queries against English docs | Yes | Test and document the behaviour | Planned |
+| Retrieval | Index not built: `get_collection` raises a raw traceback | Yes | Clear error message | Planned |
+| Generation | Context larger than the model window | Not yet | Length guard and truncation | Planned |
+| Generation | Prompt injection inside documents or questions | Yes | Test cases, prompt hardening, output checks | Planned |
+| Generation | Partial answers: part of the question is not covered | Yes | Golden-set category, prompt tuning | Planned |
+| Generation | Invented citations or sources | Yes | Cite from retrieved sources only, faithfulness metric | Planned |
+| Generation | Empty, truncated or refused output | Yes | Detect and return a safe fallback | Planned |
+| Operations | Provider 429, 5xx or timeout | Yes | Retries with backoff, timeout, fallback | Planned |
+| Operations | Langfuse unavailable breaks the request | Possible | Tracing wrapper that never raises | Planned |
+| Operations | Cost runaway from long inputs, concurrent load | Not yet | Input caps, per-request budget | Planned |
+| Operations | Personal data in questions reaching logs and traces | Possible | Redaction, content only at DEBUG | Planned |
 
 ## License
 
