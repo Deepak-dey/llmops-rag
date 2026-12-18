@@ -2,11 +2,11 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
-> **Status: work in progress.** Only the baseline RAG and logging exist today (see the progress log). Tracing, evaluation, CI gates, prompt versioning, cost tracking and deployment are planned, not built. Items are ticked only when they are in the repo.
+> **Status: work in progress.** The baseline RAG and logging are done. Langfuse tracing is in progress (code written, being verified). Evaluation, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
 
-A small retrieval-augmented generation (RAG) service, built to practise the operational side of LLM systems: how to observe it, measure its quality, stop regressions from shipping, and deploy it. The RAG itself is deliberately simple so the focus stays on the engineering around it.
+A small retrieval-augmented generation (RAG) service, built to practise the operational side of LLM systems: how to observe it, measure its quality, stop regressions from shipping, deploy it, and scale it. The RAG itself is deliberately simple so the focus stays on the engineering around it.
 
 ## Documents used
 
@@ -34,9 +34,16 @@ LOG_LEVEL=INFO
 
 Local with Ollama (run `ollama pull llama3.2` first):
 ```
-LLM_BASE_URL=http://localhost:11434/v1
+LLM_API_BASE=http://localhost:11434/v1
 LLM_MODEL=llama3.2
 LOG_LEVEL=INFO
+```
+
+Langfuse tracing (keys from your Langfuse project settings; use the host for your region):
+```
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_HOST=https://cloud.langfuse.com
 ```
 
 Index the docs, then ask questions:
@@ -53,12 +60,13 @@ Debug with more detail: `LOG_LEVEL=DEBUG python -m app.main "your question"`
 ```
 app/
   ingest.py     # chunk documents and index them into Chroma
-  retrieve.py   # top-k retrieval
-  generate.py   # grounded prompt + LLM call
-  main.py       # ask() and a small CLI
+  retrieve.py   # top-k retrieval (traced)
+  generate.py   # grounded prompt + LLM call (traced via Langfuse's OpenAI wrapper)
+  main.py       # ask() and a small CLI; logs the trace ID per request
   log.py        # logger setup
-data/docs/      # source documents (public only)
+data/docs/      # source documents (public only) + NOTICE.md
 .chroma/        # local vector store (git-ignored)
+LICENSE         # MIT, for the code in this repo
 ```
 
 ## Design notes
@@ -67,20 +75,24 @@ data/docs/      # source documents (public only)
 - **Grounded prompt:** the model is told to answer only from the context and to say it doesn't know otherwise. Without this instruction it fills gaps with invented answers.
 - **Temperature 0:** keeps runs comparable, which matters once evaluation scores are used as a gate.
 - **Logging, not print:** levels are set via `LOG_LEVEL`. API keys, full prompts, retrieved text and user questions are never logged at INFO. Log counts, sizes, IDs and timings. Content appears only at DEBUG, which is off by default.
+- **Tracing:** Langfuse records one trace per request with a retrieve span and an LLM generation (model, tokens, latency, cost). Logs say what the application did; traces show where time and cost went per request. The trace ID is logged so the two can be joined. Traces contain retrieved text and questions, so only public documents are traced.
 
 ## Progress log
 
 | Day | Status | What was done |
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
-| 2 | Next | Langfuse tracing on `retrieve` and `generate`, trace ID in logs |
+| 2 | In progress | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Still to verify: traces visible in the Langfuse UI with tokens and cost. |
+| 3 | Next | Hand-written golden eval set (25 to 30 questions) |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
+
+Day 2 notes: `[fill in two sentences after verifying: what a trace shows you, and what you cannot answer without it]`
 
 ## Roadmap
 
 ### Phase 1: LLMOps core (days 2 to 10)
-- [ ] Langfuse tracing, trace ID logged per request
+- [ ] Langfuse tracing, trace ID logged per request (code written; tick after verifying a trace in the UI)
 - [ ] Hand-written golden set (25 to 30 questions with reference answers) in `data/eval/golden.jsonl`
 - [ ] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [ ] Pytest quality gate with thresholds slightly under the baseline scores
@@ -104,6 +116,16 @@ Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting,
 - [ ] Reranking
 - [ ] Each change measured against the golden set, with before/after numbers
 - [ ] Failure analysis: which questions fail and why
+
+### Phase 4: Scale (500 to 5M+ chunks, and high traffic)
+Starts only after the golden set and eval gate exist, so every scaling change (quantization, ANN indexes, caching) can be checked for quality loss.
+- [ ] Capacity math written up: memory per vector count, index overhead, ingest throughput, LLM concurrency and cost per query
+- [ ] Production vector store (pgvector, Qdrant or Milvus) replacing local Chroma
+- [ ] Queue-based, idempotent, batched ingestion with incremental re-indexing
+- [ ] Benchmark on a large public corpus at 500, 50k, 500k and 5M chunks: ingest throughput, index size, ANN recall@k vs exact search
+- [ ] Load test (Locust or k6) with a stubbed LLM first: p50, p95, p99 latency
+- [ ] Caching (exact and semantic), async workers, autoscaling on queue depth, provider fallback
+- [ ] Results table in this README stating which sizes were actually run and which were extrapolated
 
 ## License
 
