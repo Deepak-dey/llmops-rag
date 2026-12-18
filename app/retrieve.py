@@ -1,8 +1,10 @@
 import chromadb
 from app.log import get_logger
+from langfuse import observe
 
 log = get_logger(__name__)
 
+@observe()
 def retrieve(query, k=4):
     """Retrieve documents from ChromaDB based on a query or question."""
     col = chromadb.PersistentClient(path=".chroma").get_collection("documents")

@@ -1,7 +1,7 @@
 import os 
 from dotenv import load_dotenv
-from openai import OpenAI
 from app.log import get_logger
+from langfuse.openai import OpenAI
 
 load_dotenv()
 
@@ -23,5 +23,5 @@ def generate(query, chunks):
         temperature=0.0,
         messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(ctx=ctx, q=query)}]
     )
-    log.info("generated answer for query (model=%s)", MODEL, extra={"query": query, "chunks": len(chunks)})
+    log.info("generated answer (model=%s, chunks=%d)", MODEL, len(chunks))
     return r.choices[0].message.content
