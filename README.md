@@ -2,7 +2,7 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
-> **Status: work in progress.** The baseline RAG and logging are done. Langfuse tracing is in progress (code written, being verified). Evaluation, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging and Langfuse tracing are done. Evaluation, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
 
@@ -82,17 +82,17 @@ LICENSE         # MIT, for the code in this repo
 | Day | Status | What was done |
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
-| 2 | In progress | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Still to verify: traces visible in the Langfuse UI with tokens and cost. |
+| 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
 | 3 | Next | Hand-written golden eval set (25 to 30 questions) |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
-Day 2 notes: `[fill in two sentences after verifying: what a trace shows you, and what you cannot answer without it]`
+Day 2 notes: Each request now produces one trace named `ask` with a retrieve span and an LLM generation, so latency and token use can be attributed per stage instead of guessed. Without tracing there is no way to tell whether a slow or costly answer came from retrieval or from the model.
 
 ## Roadmap
 
 ### Phase 1: LLMOps core (days 2 to 10)
-- [ ] Langfuse tracing, trace ID logged per request (code written; tick after verifying a trace in the UI)
+- [x] Langfuse tracing, trace ID logged per request
 - [ ] Hand-written golden set (25 to 30 questions with reference answers) in `data/eval/golden.jsonl`
 - [ ] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [ ] Pytest quality gate with thresholds slightly under the baseline scores
