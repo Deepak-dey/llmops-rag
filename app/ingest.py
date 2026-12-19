@@ -19,6 +19,8 @@ def main():
     col = chromadb.PersistentClient(path = ".chroma").get_or_create_collection("documents")
     ids, docs, metas = [], [], []
     for p in sorted(pathlib.Path("data/docs").rglob("*")):
+        if p.name in {"NOTICE.md", "MLFLOW_LICENSE.txt"}:
+            continue
         if p.suffix not in (".md", ".mdx", ".txt"):
             continue
         for i , c in enumerate(chunk(p.read_text(errors="ignore"))):
