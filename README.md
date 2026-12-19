@@ -83,7 +83,7 @@ LICENSE         # MIT, for the code in this repo
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
-| 3 | In progress | Golden set written: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category. Still to do: verify every reference answer against its source page, and normalise the `source` field. |
+| 3 | In progress | Golden set written: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category, with a format test in `tests/test_golden_set.py`. A reference-vs-docs check flagged 17 backticked strings across 8 questions, mostly example calls written with arguments. Still to do: confirm the bare function names (Q11, Q17, Q26) exist in the docs and normalise the `source` field. |
 | 4 | Next | `evals/run_ragas.py`: run the golden set through the app and save baseline scores |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
