@@ -83,11 +83,14 @@ LICENSE         # MIT, for the code in this repo
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
-| 3 | Next | Hand-written golden eval set (25 to 30 questions), each tagged with an edge-case category (answerable, out_of_scope, multi_hop, exact_match, ambiguous, partial, injection, typo) |
+| 3 | In progress | Golden set written: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category. Still to do: verify every reference answer against its source page, and normalise the `source` field. |
+| 4 | Next | `evals/run_ragas.py`: run the golden set through the app and save baseline scores |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
 Day 2 notes: Each request now produces one trace named `ask` with a retrieve span and an LLM generation, so latency and token use can be attributed per stage instead of guessed. Without tracing there is no way to tell whether a slow or costly answer came from retrieval or from the model.
+
+Day 3 notes: The golden set covers 30 questions: 10 answerable, 4 multi_hop, 3 exact_match, 3 partial, 4 out_of_scope, 2 ambiguous, 2 typo and 2 injection. Each category maps to an edge case in the table below, so a regression in any of them shows up as a score change. Reference answers are only as good as their verification against the source pages, which is why this day is not closed yet.
 
 ## Roadmap
 
