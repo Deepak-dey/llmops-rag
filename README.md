@@ -2,7 +2,7 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
-> **Status: work in progress.** The baseline RAG, logging and Langfuse tracing are done. Evaluation, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing and the golden eval set are done. Evaluation scoring, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
 
@@ -64,7 +64,9 @@ app/
   generate.py   # grounded prompt + LLM call (traced via Langfuse's OpenAI wrapper)
   main.py       # ask() and a small CLI; logs the trace ID per request
   log.py        # logger setup
+tests/          # golden set format test
 data/docs/      # source documents (public only) + NOTICE.md
+data/eval/      # golden.jsonl, the hand-written evaluation set
 .chroma/        # local vector store (git-ignored)
 LICENSE         # MIT, for the code in this repo
 ```
@@ -83,20 +85,20 @@ LICENSE         # MIT, for the code in this repo
 |---|---|---|
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
-| 3 | In progress | Golden set written: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category, with a format test in `tests/test_golden_set.py`. A reference-vs-docs check flagged 17 backticked strings across 8 questions, mostly example calls written with arguments. Still to do: confirm the bare function names (Q11, Q17, Q26) exist in the docs and normalise the `source` field. |
+| 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
 | 4 | Next | `evals/run_ragas.py`: run the golden set through the app and save baseline scores |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
 Day 2 notes: Each request now produces one trace named `ask` with a retrieve span and an LLM generation, so latency and token use can be attributed per stage instead of guessed. Without tracing there is no way to tell whether a slow or costly answer came from retrieval or from the model.
 
-Day 3 notes: The golden set covers 30 questions: 10 answerable, 4 multi_hop, 3 exact_match, 3 partial, 4 out_of_scope, 2 ambiguous, 2 typo and 2 injection. Each category maps to an edge case in the table below, so a regression in any of them shows up as a score change. Reference answers are only as good as their verification against the source pages, which is why this day is not closed yet.
+Day 3 notes: The golden set covers 30 questions: 10 answerable, 4 multi_hop, 3 exact_match, 3 partial, 4 out_of_scope, 2 ambiguous, 2 typo and 2 injection. Each category maps to an edge case in the table below, so a regression in any of them shows up as a score change. A wrong reference answer would mark correct answers as failures, so each reference was checked against its source page before the set was accepted.
 
 ## Roadmap
 
 ### Phase 1: LLMOps core (days 2 to 10)
 - [x] Langfuse tracing, trace ID logged per request
-- [ ] Hand-written golden set (25 to 30 questions with reference answers) in `data/eval/golden.jsonl`
+- [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [ ] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [ ] Pytest quality gate with thresholds slightly under the baseline scores
 - [ ] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
@@ -122,7 +124,7 @@ Day 3 notes: The golden set covers 30 questions: 10 answerable, 4 multi_hop, 3 e
 
 ### Phase 4: Edge cases and hardening
 Each edge case below gets a golden-set question or a unit test first, then a fix, so it is measured and not assumed. See the full list in [Edge cases](#edge-cases).
-- [ ] Golden set tagged by category, with 2 to 3 questions per category
+- [x] Golden set tagged by category, with 2 to 3 questions per category (the two-question categories are ambiguous, typo and injection)
 - [ ] Unit tests: empty query, index not built, non-English query, empty or binary file in the corpus
 - [ ] Relevance threshold so irrelevant chunks are not passed to the model
 - [ ] Stale-chunk cleanup when a document shrinks or is deleted
