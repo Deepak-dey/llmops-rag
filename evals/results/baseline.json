@@ -1,0 +1,221 @@
+{
+  "date": "2026-12-20",
+  "judge": "deepseek-ai/DeepSeek-V3",
+  "app_model": "llama3.2",
+  "chunk": 800,
+  "overlap": 100,
+  "k": 4,
+  "prompt": "Answer using only the context. If the answer is not in the context, say you don't know.\n\nContext:\n{ctx}\n\nQuestion: {q}",
+  "overall": {
+    "faithfulness": null,
+    "context_recall": null,
+    "factual_correctness": null
+  },
+  "by_category": {
+    "ambiguous": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    "answerable": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    "exact_match": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    "multi_hop": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    "partial": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    "typo": {
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    }
+  },
+  "failed_scores": 72,
+  "refusal_rate": {
+    "out_of_scope": 1.0,
+    "injection": 1.0
+  },
+  "per_question": [
+    {
+      "id": 1,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 2,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 3,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 4,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 5,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 6,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 7,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 8,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 9,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 10,
+      "category": "answerable",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 11,
+      "category": "multi_hop",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 12,
+      "category": "multi_hop",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 13,
+      "category": "multi_hop",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 14,
+      "category": "multi_hop",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 15,
+      "category": "exact_match",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 16,
+      "category": "exact_match",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 17,
+      "category": "exact_match",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 18,
+      "category": "partial",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 19,
+      "category": "partial",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 20,
+      "category": "partial",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 25,
+      "category": "ambiguous",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 26,
+      "category": "ambiguous",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 27,
+      "category": "typo",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    },
+    {
+      "id": 28,
+      "category": "typo",
+      "faithfulness": null,
+      "context_recall": null,
+      "factual_correctness": null
+    }
+  ]
+}
