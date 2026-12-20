@@ -101,7 +101,7 @@ Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfuln
 
 ## Roadmap
 
-### Phase 1: LLMOps core (days 2 to 10)
+### Phase 1: LLMOps core (days 4 to 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
