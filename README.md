@@ -2,7 +2,7 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing and the golden eval set are done. Evaluation scoring, CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set and a first Ragas baseline are done. CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
 
@@ -86,7 +86,8 @@ LICENSE         # MIT, for the code in this repo
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
 | 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
-| 4 | Next | `evals/run_ragas.py`: run the golden set through the app and save baseline scores |
+| 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Judge stability has not been measured yet. |
+| 5 | Next | Measure judge stability (repeat runs), then a pytest quality gate with thresholds set slightly under the baseline |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -94,12 +95,16 @@ Day 2 notes: Each request now produces one trace named `ask` with a retrieve spa
 
 Day 3 notes: The golden set covers 30 questions: 10 answerable, 4 multi_hop, 3 exact_match, 3 partial, 4 out_of_scope, 2 ambiguous, 2 typo and 2 injection. Each category maps to an edge case in the table below, so a regression in any of them shows up as a score change. A wrong reference answer would mark correct answers as failures, so each reference was checked against its source page before the set was accepted.
 
+Day 4 notes: Reviewing the 30 answers by hand showed the refusal behaviour working, with all out_of_scope and injection questions answering "I don't know". It also showed real failures: a multi_hop question answered "I don't know" although the docs contain the answer, and an exact_match question that named the wrong function. These are the retrieval problems hybrid search and a relevance threshold are meant to address, and they are deliberately not fixed before a baseline exists. Ragas 0.4.4 exposes its public metrics in `ragas.metrics.collections` and scores one sample at a time (async), unlike older tutorials. The refusal check is keyword-based, so it is coarse and only a first signal.
+
+Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfulness 0.624, context recall 0.608, factual correctness 0.400; refusal rate 1.0 for both out_of_scope and injection. The weakest categories are multi_hop (0.277 / 0.396 / 0.0) and typo (0.438 / 0.5 / 0.0). Categories hold only 2 to 10 questions each, so category averages are indicative, not precise. Several questions have full context recall but low faithfulness or correctness, which points at the small generator model failing to use correct context and not only at retrieval. A 7B local judge may be noisy, so these numbers are a starting point until repeat runs show how much they move.
+
 ## Roadmap
 
 ### Phase 1: LLMOps core (days 2 to 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
-- [ ] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
+- [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [ ] Pytest quality gate with thresholds slightly under the baseline scores
 - [ ] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
 - [ ] Prompt versioning in `prompts/`, with a score comparison between versions
