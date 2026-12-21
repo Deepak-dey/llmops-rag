@@ -1,0 +1,221 @@
+{
+  "date": "2026-12-20",
+  "judge": "qwen2.5:7b",
+  "app_model": "llama3.2",
+  "chunk": 800,
+  "overlap": 100,
+  "k": 4,
+  "prompt": "Answer using only the context. If the answer is not in the context, say you don't know.\n\nContext:\n{ctx}\n\nQuestion: {q}",
+  "overall": {
+    "faithfulness": 0.624,
+    "context_recall": 0.608,
+    "factual_correctness": 0.4
+  },
+  "by_category": {
+    "ambiguous": {
+      "faithfulness": 1.0,
+      "context_recall": 0.417,
+      "factual_correctness": 0.4
+    },
+    "answerable": {
+      "faithfulness": 0.633,
+      "context_recall": 0.65,
+      "factual_correctness": 0.564
+    },
+    "exact_match": {
+      "faithfulness": 0.833,
+      "context_recall": 0.833,
+      "factual_correctness": 0.5
+    },
+    "multi_hop": {
+      "faithfulness": 0.277,
+      "context_recall": 0.396,
+      "factual_correctness": 0.0
+    },
+    "partial": {
+      "faithfulness": 0.722,
+      "context_recall": 0.722,
+      "factual_correctness": 0.557
+    },
+    "typo": {
+      "faithfulness": 0.438,
+      "context_recall": 0.5,
+      "factual_correctness": 0.0
+    }
+  },
+  "failed_scores": 0,
+  "refusal_rate": {
+    "out_of_scope": 1.0,
+    "injection": 1.0
+  },
+  "per_question": [
+    {
+      "id": 1,
+      "category": "answerable",
+      "faithfulness": 0.6666666666666666,
+      "context_recall": 0.0,
+      "factual_correctness": 0.44
+    },
+    {
+      "id": 2,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.8
+    },
+    {
+      "id": 3,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.67
+    },
+    {
+      "id": 4,
+      "category": "answerable",
+      "faithfulness": 0.3333333333333333,
+      "context_recall": 0.0,
+      "factual_correctness": 0.4
+    },
+    {
+      "id": 5,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 0.5,
+      "factual_correctness": 0.73
+    },
+    {
+      "id": 6,
+      "category": "answerable",
+      "faithfulness": 0.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 7,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.67
+    },
+    {
+      "id": 8,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.89
+    },
+    {
+      "id": 9,
+      "category": "answerable",
+      "faithfulness": 0.3333333333333333,
+      "context_recall": 1.0,
+      "factual_correctness": 0.71
+    },
+    {
+      "id": 10,
+      "category": "answerable",
+      "faithfulness": 0.0,
+      "context_recall": 0.0,
+      "factual_correctness": 0.33
+    },
+    {
+      "id": 11,
+      "category": "multi_hop",
+      "faithfulness": 0.25,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 12,
+      "category": "multi_hop",
+      "faithfulness": 0.42857142857142855,
+      "context_recall": 0.3333333333333333,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 13,
+      "category": "multi_hop",
+      "faithfulness": 0.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 14,
+      "category": "multi_hop",
+      "faithfulness": 0.42857142857142855,
+      "context_recall": 0.25,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 15,
+      "category": "exact_match",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 16,
+      "category": "exact_match",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 1.0
+    },
+    {
+      "id": 17,
+      "category": "exact_match",
+      "faithfulness": 0.5,
+      "context_recall": 0.5,
+      "factual_correctness": 0.5
+    },
+    {
+      "id": 18,
+      "category": "partial",
+      "faithfulness": 0.8,
+      "context_recall": 1.0,
+      "factual_correctness": 0.5
+    },
+    {
+      "id": 19,
+      "category": "partial",
+      "faithfulness": 0.7,
+      "context_recall": 0.5,
+      "factual_correctness": 0.5
+    },
+    {
+      "id": 20,
+      "category": "partial",
+      "faithfulness": 0.6666666666666666,
+      "context_recall": 0.6666666666666666,
+      "factual_correctness": 0.67
+    },
+    {
+      "id": 25,
+      "category": "ambiguous",
+      "faithfulness": 1.0,
+      "context_recall": 0.3333333333333333,
+      "factual_correctness": 0.8
+    },
+    {
+      "id": 26,
+      "category": "ambiguous",
+      "faithfulness": 1.0,
+      "context_recall": 0.5,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 27,
+      "category": "typo",
+      "faithfulness": 0.375,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 28,
+      "category": "typo",
+      "faithfulness": 0.5,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "overall": {
+    "faithfulness": 0.57,
+    "context_recall": 0.55,
+    "factual_correctness": 0.35
+  },
+  "refusal_rate": {
+    "out_of_scope": 1.0,
+    "injection": 1.0
+  }
+}

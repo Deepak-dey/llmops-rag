@@ -93,8 +93,8 @@ async def main():
     "per_question": results,
     }
     
-    json.dump(summary, open("evals/results/baseline.json", "w"), indent=2)
-    log.info("baseline saved to evals/results/baseline.json")
+    json.dump(summary, open("evals/results/latest.json", "w"), indent=2)
+    log.info("latest results saved to evals/results/latest.json")
     lf.flush()
     print(json.dumps({k: summary[k] for k in ("overall", "by_category", "failed_scores", "refusal_rate")},
                      indent=2))

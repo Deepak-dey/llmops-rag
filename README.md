@@ -2,7 +2,7 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set and a first Ragas baseline are done. CI gates, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set and a first Ragas baseline and a local pytest quality gate are done. CI automation, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
 
@@ -55,6 +55,22 @@ python -m app.main "a question your docs do NOT cover"   # should say it doesn't
 
 Debug with more detail: `LOG_LEVEL=DEBUG python -m app.main "your question"`
 
+## Running the evaluation
+
+The evaluation needs a judge model, set in `.env`:
+```
+JUDGE_MODEL=<model name>
+JUDGE_API_KEY=<key, or any placeholder for a local endpoint>
+JUDGE_BASE_URL=<optional OpenAI-compatible endpoint, e.g. a local Ollama URL>
+```
+Then:
+```bash
+python -m evals.collect_answers   # run the golden set through the app
+python -m evals.run_ragas         # score the answers, write evals/results/latest.json
+pytest tests/test_eval_gate.py    # fail if scores fall below evals/thresholds.json
+```
+`answers.json` and `latest.json` are generated and git-ignored. Scores from different judge models are not comparable, so each result file records the judge, model, chunk size, k and prompt it was produced with.
+
 ## Project layout
 
 ```
@@ -64,7 +80,14 @@ app/
   generate.py   # grounded prompt + LLM call (traced via Langfuse's OpenAI wrapper)
   main.py       # ask() and a small CLI; logs the trace ID per request
   log.py        # logger setup
-tests/          # golden set format test
+evals/
+  collect_answers.py   # run the golden set through the app, save answers and trace IDs
+  run_ragas.py         # score answers with Ragas, check refusals, write results/latest.json
+  thresholds.json      # score floors used by the gate
+  baseline_v1.json     # frozen baseline results
+tests/
+  test_golden_set.py   # golden set format check
+  test_eval_gate.py    # fails if scores fall below thresholds.json
 data/docs/      # source documents (public only) + NOTICE.md
 data/eval/      # golden.jsonl, the hand-written evaluation set
 .chroma/        # local vector store (git-ignored)
@@ -86,8 +109,9 @@ LICENSE         # MIT, for the code in this repo
 | 1 | Done | Baseline RAG working end-to-end: `ingest`, `retrieve`, `generate`, `main`, logging, `.chroma` local ingestion (`python -m app.ingest`), and local Ollama (`llama3.2`) grounded query verification |
 | 2 | Done | Langfuse tracing added to `retrieve`, `generate` and `ask`, trace ID logged. Verified in the Langfuse UI: 2 requests produced 2 traces and 6 observations (3 per request). |
 | 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
-| 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Judge stability has not been measured yet. |
-| 5 | Next | Measure judge stability (repeat runs), then a pytest quality gate with thresholds set slightly under the baseline |
+| 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Re-scoring gave overall faithfulness 0.630 against 0.624 the first time, with context recall and factual correctness unchanged, so the local judge is close to stable but not exactly deterministic. |
+| 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
+| 6 | Next | GitHub Actions: lint and tests on push, eval gate on pull requests. Needs a decision on which hosted model and judge CI will use. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -99,13 +123,15 @@ Day 4 notes: Reviewing the 30 answers by hand showed the refusal behaviour worki
 
 Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfulness 0.624, context recall 0.608, factual correctness 0.400; refusal rate 1.0 for both out_of_scope and injection. The weakest categories are multi_hop (0.277 / 0.396 / 0.0) and typo (0.438 / 0.5 / 0.0). Categories hold only 2 to 10 questions each, so category averages are indicative, not precise. Several questions have full context recall but low faithfulness or correctness, which points at the small generator model failing to use correct context and not only at retrieval. A 7B local judge may be noisy, so these numbers are a starting point until repeat runs show how much they move.
 
+Day 5 notes: The quality gate turns the baseline into a rule. Floors sit 0.05 under baseline v1: faithfulness 0.57, context recall 0.55, factual correctness 0.35, and a refusal rate of 1.0 for out_of_scope and injection (a safety case that is currently perfect). The gate checks overall scores and refusal rates only, because categories of 2 to 4 questions are too small to gate on. The baseline is kept in `evals/baseline_v1.json` so that later runs, which overwrite `latest.json`, can never silently change what "baseline" means. A second scoring run moved overall faithfulness by 0.006, well inside the 0.05 margin. The gate was proven by raising one floor to 0.99 and watching exactly that test fail, then restoring the floor.
+
 ## Roadmap
 
-### Phase 1: LLMOps core (days 4 to 10)
+### Phase 1: LLMOps core (days 2 to 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
-- [ ] Pytest quality gate with thresholds slightly under the baseline scores
+- [x] Pytest quality gate with thresholds slightly under the baseline scores
 - [ ] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
 - [ ] Prompt versioning in `prompts/`, with a score comparison between versions
 - [ ] Token, cost and latency tracking, cost per query written down
