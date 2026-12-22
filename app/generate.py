@@ -1,7 +1,9 @@
-import os 
+import os
+
 from dotenv import load_dotenv
-from app.log import get_logger
 from langfuse.openai import OpenAI
+
+from app.log import get_logger
 
 load_dotenv()
 

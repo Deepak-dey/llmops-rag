@@ -1,40 +1,48 @@
-import json, pathlib
+import json
+import pathlib
+
 from dotenv import load_dotenv
-load_dotenv()
-from langfuse import observe, get_client
-from app.main import ask
+from langfuse import get_client, observe
+
 from app.log import get_logger
+from app.main import ask
+
+load_dotenv()
 
 log = get_logger(__name__)
-
-out = pathlib.Path("evals/results")
-out.mkdir(parents=True, exist_ok=True)
+OUT = pathlib.Path("evals/results")
 
 
-@observe(name = "evaluate_questions")
+@observe(name="eval_question")
 def run_one(g):
-    """Run evaluation for a single question"""
-    answer , chunks = ask(g["question"])
+    """Run a single golden-set question through ask() and return answer, chunks, and trace ID."""
+    answer, chunks = ask(g["question"])
     return answer, chunks, get_client().get_current_trace_id()
 
+
 def main():
-    """Run evaluation for all questions in the golden set."""
+    """Run all golden-set questions through the app and save answers with trace IDs."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open("data/eval/golden.jsonl") as f:
+        golden = [json.loads(line) for line in f]
+
     rows = []
-
-    for line in open("data/eval/golden.jsonl"):
-        g = json.loads(line)
+    for g in golden:
         answer, chunks, trace_id = run_one(g)
+        log.info("answered id=%s category=%s chunks=%d", g["id"], g["category"], len(chunks))
         rows.append({
-            **g, "response": answer,
-            "retrieved_context":[c["text"] for c in chunks],
-            "retrieved_sources":[c["source"] for c in chunks],
-            "trace_id": trace_id
+            **g,
+            "response": answer,
+            "retrieved_contexts": [c["text"] for c in chunks],
+            "retrieved_sources": [c["source"] for c in chunks],
+            "trace_id": trace_id,
         })
-        log.info(f"saved {len(rows)} answers to {out/'answers.json'}")
 
-    json.dump(rows, open(out/ "answers.json", "w"), indent=2, ensure_ascii=False)
-    get_client().flush()  # flush events to Langfuse before exiting
-    log.info(f"saved {len(rows)} answers to {out/'answers.json'}")
+    with open(OUT / "answers.json", "w") as f:
+        json.dump(rows, f, indent=2, ensure_ascii=False)
+    get_client().flush()
+    log.info("saved %d answers to %s", len(rows), OUT / "answers.json")
+
 
 if __name__ == "__main__":
     main()

@@ -1,8 +1,10 @@
 import sys
-from langfuse import observe, get_client
+
+from langfuse import get_client, observe
+
+from app.generate import generate
 from app.log import get_logger
 from app.retrieve import retrieve
-from app.generate import generate
 
 log = get_logger(__name__)
 
