@@ -2,6 +2,8 @@
 
 Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate in CI, prompt versioning, and cost/latency tracking.
 
+![ci](https://github.com/Deepak-dey/llmops-rag/actions/workflows/ci.yml/badge.svg)
+
 > **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set and a first Ragas baseline and a local pytest quality gate are done. CI automation, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
 
 ## What this project is
@@ -85,6 +87,8 @@ evals/
   run_ragas.py         # score answers with Ragas, check refusals, write results/latest.json
   thresholds.json      # score floors used by the gate
   baseline_v1.json     # frozen baseline results
+.github/workflows/ci.yml   # lint and tests on push and pull request
+requirements-dev.txt       # requirements.txt plus pytest and ruff
 tests/
   test_golden_set.py   # golden set format check
   test_eval_gate.py    # fails if scores fall below thresholds.json
@@ -111,7 +115,7 @@ LICENSE         # MIT, for the code in this repo
 | 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
 | 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Re-scoring gave overall faithfulness 0.630 against 0.624 the first time, with context recall and factual correctness unchanged, so the local judge is close to stable but not exactly deterministic. |
 | 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
-| 6 | Next | GitHub Actions: lint and tests on push, eval gate on pull requests. Needs a decision on which hosted model and judge CI will use. |
+| 6 | In progress | Part 1 done: `.github/workflows/ci.yml` runs ruff and the golden set tests on every push to main and every pull request, and passes. Dev tools install from `requirements-dev.txt`. Part 2, the eval gate in CI, is pending a decision on a hosted model and judge, because the runner cannot reach a local Ollama. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -124,6 +128,8 @@ Day 4 notes: Reviewing the 30 answers by hand showed the refusal behaviour worki
 Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfulness 0.624, context recall 0.608, factual correctness 0.400; refusal rate 1.0 for both out_of_scope and injection. The weakest categories are multi_hop (0.277 / 0.396 / 0.0) and typo (0.438 / 0.5 / 0.0). Categories hold only 2 to 10 questions each, so category averages are indicative, not precise. Several questions have full context recall but low faithfulness or correctness, which points at the small generator model failing to use correct context and not only at retrieval. A 7B local judge may be noisy, so these numbers are a starting point until repeat runs show how much they move.
 
 Day 5 notes: The quality gate turns the baseline into a rule. Floors sit 0.05 under baseline v1: faithfulness 0.57, context recall 0.55, factual correctness 0.35, and a refusal rate of 1.0 for out_of_scope and injection (a safety case that is currently perfect). The gate checks overall scores and refusal rates only, because categories of 2 to 4 questions are too small to gate on. The baseline is kept in `evals/baseline_v1.json` so that later runs, which overwrite `latest.json`, can never silently change what "baseline" means. A second scoring run moved overall faithfulness by 0.006, well inside the 0.05 margin. The gate was proven by raising one floor to 0.99 and watching exactly that test fail, then restoring the floor.
+
+Day 6 notes: Every push and pull request now runs ruff and the golden set tests on a clean machine. The first CI run failed because `pytest` was missing from `requirements.txt` (it had only been installed in a different local environment), which is exactly the kind of hidden dependency CI exists to catch. The eval gate test is deliberately not in this job: it needs fresh scores, which need a model the runner can reach.
 
 ## Roadmap
 
