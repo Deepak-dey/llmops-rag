@@ -27,29 +27,38 @@ scored = [r for r in rows if r not in refusal]
 client = AsyncOpenAI(base_url=os.getenv("JUDGE_BASE_URL") or None, api_key=os.getenv("JUDGE_API_KEY"))
 llm = llm_factory(JUDGE, client=client, max_tokens=4096)
 faith, recall, fact = Faithfulness(llm=llm), ContextRecall(llm=llm), FactualCorrectness(llm=llm)
-sem = asyncio.Semaphore(4)  # limit concurrent judge calls
+sem = asyncio.Semaphore(1)  # limit concurrent judge calls
 lf = get_client()
 
 
 async def run(metric, **kw):
-    """Compute a single Ragas metric score, logging and returning None on failure."""
-    try:
-        return (await metric.ascore(**kw)).value
-    except Exception:
-        log.exception("metric %s failed", type(metric).__name__)
-        return None
+    """Compute a single Ragas metric score, retrying transient 429/503 errors."""
+    for attempt in range(4):
+        try:
+            return (await metric.ascore(**kw)).value
+        except Exception as exc:
+            msg = str(exc)
+            if ("429" in msg or "503" in msg) and attempt < 3:
+                wait = 15 * (attempt + 1)
+                log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/3)",
+                            type(metric).__name__, msg[:40], wait, attempt + 1)
+                await asyncio.sleep(wait)
+                continue
+            log.exception("metric %s failed", type(metric).__name__)
+            return None
 
 
 async def score(r):
     """Score one answer across all Ragas metrics and record scores in Langfuse."""
     async with sem:
-        f, c, fc = await asyncio.gather(
-            run(faith, user_input=r["question"], response=r["response"],
-                retrieved_contexts=r["retrieved_contexts"]),
-            run(recall, user_input=r["question"], retrieved_contexts=r["retrieved_contexts"],
-                reference=r["reference"]),
-            run(fact, response=r["response"], reference=r["reference"]),
-        )
+        f = await run(faith, user_input=r["question"], response=r["response"],
+                      retrieved_contexts=r["retrieved_contexts"])
+        await asyncio.sleep(2)
+        c = await run(recall, user_input=r["question"], retrieved_contexts=r["retrieved_contexts"],
+                      reference=r["reference"])
+        await asyncio.sleep(2)
+        fc = await run(fact, response=r["response"], reference=r["reference"])
+        await asyncio.sleep(2)
         for name, val in (("faithfulness", f), ("context_recall", c), ("factual_correctness", fc)):
             if val is not None and r.get("trace_id"):
                 lf.create_score(trace_id=r["trace_id"], name=name, value=float(val))
