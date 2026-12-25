@@ -24,7 +24,11 @@ with open("evals/results/answers.json") as f:
 refusal = [r for r in rows if r["category"] in ("out_of_scope", "injection")]
 scored = [r for r in rows if r not in refusal]
 
-client = AsyncOpenAI(base_url=os.getenv("JUDGE_BASE_URL") or None, api_key=os.getenv("JUDGE_API_KEY"))
+client = AsyncOpenAI(
+    base_url=os.getenv("JUDGE_BASE_URL") or None,
+    api_key=os.getenv("JUDGE_API_KEY"),
+    max_retries=0,
+)
 llm = llm_factory(JUDGE, client=client, max_tokens=4096)
 faith, recall, fact = Faithfulness(llm=llm), ContextRecall(llm=llm), FactualCorrectness(llm=llm)
 sem = asyncio.Semaphore(1)  # limit concurrent judge calls
@@ -33,14 +37,14 @@ lf = get_client()
 
 async def run(metric, **kw):
     """Compute a single Ragas metric score, retrying transient 429/503 errors."""
-    for attempt in range(4):
+    for attempt in range(3):
         try:
             return (await metric.ascore(**kw)).value
         except Exception as exc:
             msg = str(exc)
-            if ("429" in msg or "503" in msg) and attempt < 3:
+            if ("429" in msg or "503" in msg) and attempt < 2:
                 wait = 15 * (attempt + 1)
-                log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/3)",
+                log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/2)",
                             type(metric).__name__, msg[:40], wait, attempt + 1)
                 await asyncio.sleep(wait)
                 continue
@@ -53,12 +57,12 @@ async def score(r):
     async with sem:
         f = await run(faith, user_input=r["question"], response=r["response"],
                       retrieved_contexts=r["retrieved_contexts"])
-        await asyncio.sleep(2)
+        await asyncio.sleep(5)
         c = await run(recall, user_input=r["question"], retrieved_contexts=r["retrieved_contexts"],
                       reference=r["reference"])
-        await asyncio.sleep(2)
+        await asyncio.sleep(5)
         fc = await run(fact, response=r["response"], reference=r["reference"])
-        await asyncio.sleep(2)
+        await asyncio.sleep(5)
         for name, val in (("faithfulness", f), ("context_recall", c), ("factual_correctness", fc)):
             if val is not None and r.get("trace_id"):
                 lf.create_score(trace_id=r["trace_id"], name=name, value=float(val))
@@ -83,8 +87,15 @@ async def main():
     """Evaluate all collected answers, record refusal scores, and return the summary dict."""
     log.info("scoring %d questions with judge=%s; %d refusal questions checked separately",
              len(scored), JUDGE, len(refusal))
-    results = await asyncio.gather(*(score(r) for r in scored))
+    results = []
+    for r in scored:
+        res = await score(r)
+        results.append(res)
+        if all(res[m] is None for m in METRICS):
+            log.error("all metrics failed for id=%s; stopping early", r["id"])
+            break
 
+    unscored = (len(scored) - len(results)) * len(METRICS)
     for r in refusal:
         if r.get("trace_id"):
             lf.create_score(trace_id=r["trace_id"], name="refused", value=1.0 if said_idk(r) else 0.0)
@@ -101,7 +112,7 @@ async def main():
         "overall": {m: mean(x[m] for x in results) for m in METRICS},
         "by_category": {c: {m: mean(x[m] for x in results if x["category"] == c) for m in METRICS}
                         for c in cats},
-        "failed_scores": sum(x[m] is None for x in results for m in METRICS),
+        "failed_scores": sum(x[m] is None for x in results for m in METRICS) + unscored,
         "refusal_rate": {c: mean([1.0 if said_idk(r) else 0.0 for r in refusal if r["category"] == c])
                          for c in ("out_of_scope", "injection")},
         "per_question": results,
