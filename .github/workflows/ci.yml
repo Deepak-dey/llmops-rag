@@ -18,3 +18,33 @@ jobs:
       - run: pip install ruff
       - run: ruff check .
       - run: pytest tests/test_golden_set.py -v
+
+  eval:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOLDEN_PATH: data/eval/golden_ci.jsonl
+      EVAL_THRESHOLDS: evals/thresholds_ci.json
+      LLM_API_BASE: https://generativelanguage.googleapis.com/v1beta/openai/
+      LLM_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_MODEL: gemini-2.5-flash
+      JUDGE_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
+      JUDGE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      JUDGE_MODEL: gemini-2.5-flash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m app.ingest
+      - run: python -m evals.collect_answers
+      - run: python -m evals.run_ragas
+      - run: pytest tests/test_eval_gate.py -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/latest.json
