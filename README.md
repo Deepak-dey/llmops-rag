@@ -136,7 +136,7 @@ Day 6 notes: Every push and pull request runs ruff and the golden set tests on a
 
 ## Roadmap
 
-### Phase 1: LLMOps core (days 2 to 10)
+### Phase 1: LLMOps core (days 2 to 10 — currently day 7 of 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
