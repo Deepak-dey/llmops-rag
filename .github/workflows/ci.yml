@@ -17,4 +17,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pip install ruff
       - run: ruff check .
-      - run: pytest tests/test_golden_set.py -v
+      - run: pytest tests/test_golden_set.py tests/test_prompts.py -v

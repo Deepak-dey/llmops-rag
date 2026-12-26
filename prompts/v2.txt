@@ -1,0 +1,6 @@
+Answer using only the context. If the answer is not in the context, say you don't know. If the context answers only part of the question, answer that part and say which part the context does not cover.
+
+Context:
+{ctx}
+
+Question: {q}
