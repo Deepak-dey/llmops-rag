@@ -9,7 +9,7 @@ from openai import AsyncOpenAI
 from ragas.llms import llm_factory
 from ragas.metrics.collections import ContextRecall, FactualCorrectness, Faithfulness
 
-from app.generate import MODEL, PROMPT_TEMPLATE
+from app.generate import MODEL, PROMPT_TEMPLATE, PROMPT_VERSION
 from app.ingest import CHUNK, OVERLAP
 from app.log import get_logger
 
@@ -98,6 +98,7 @@ async def main():
         "overlap": OVERLAP,
         "k": 4,
         "prompt": PROMPT_TEMPLATE,
+        "prompt_version": PROMPT_VERSION,
         "overall": {m: mean(x[m] for x in results) for m in METRICS},
         "by_category": {c: {m: mean(x[m] for x in results if x["category"] == c) for m in METRICS}
                         for c in cats},

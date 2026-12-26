@@ -1,0 +1,8 @@
+Answer using only the context. If the answer is not in the context, say you don't know.
+
+Context:
+{ctx}
+
+Question: {q}
+
+
