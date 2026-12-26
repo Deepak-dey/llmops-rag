@@ -1,3 +1,5 @@
+"""Unit tests validating the schema, IDs, and source paths of data/eval/golden.jsonl."""
+
 import json
 import pathlib
 

@@ -1,3 +1,5 @@
+"""Grounded answer generation using a versioned prompt and OpenAI-compatible client."""
+
 import os
 
 from dotenv import load_dotenv

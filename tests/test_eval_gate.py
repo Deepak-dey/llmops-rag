@@ -1,3 +1,5 @@
+"""Pytest quality gate checking evaluation scores and refusal rates against floors."""
+
 import json
 
 import pytest

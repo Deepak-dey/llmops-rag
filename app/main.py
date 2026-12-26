@@ -1,3 +1,5 @@
+"""RAG pipeline entrypoint and CLI that traces each request with Langfuse."""
+
 import sys
 
 from langfuse import get_client, observe

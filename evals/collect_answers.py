@@ -1,3 +1,5 @@
+"""Run the golden evaluation set through ask() and save answers with trace IDs."""
+
 import json
 import pathlib
 

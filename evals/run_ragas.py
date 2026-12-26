@@ -1,3 +1,5 @@
+"""Score collected RAG answers with Ragas metrics and record refusal rates."""
+
 import asyncio
 import datetime
 import json
