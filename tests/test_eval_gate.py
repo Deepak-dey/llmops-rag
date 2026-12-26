@@ -1,9 +1,10 @@
 import json
+import os
 
 import pytest
 
-RESULTS = "evals/results/latest.json"
-THRESHOLDS = "evals/thresholds.json"
+RESULTS = os.getenv("EVAL_RESULTS", "evals/results/latest.json")
+THRESHOLDS = os.getenv("EVAL_THRESHOLDS", "evals/thresholds.json")
 METRICS = ["faithfulness", "context_recall", "factual_correctness"]
 
 

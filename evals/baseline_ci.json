@@ -1,0 +1,109 @@
+{
+  "date": "2026-12-25",
+  "judge": "gemini-2.5-flash",
+  "app_model": "qwen/qwen3.8-27b",
+  "chunk": 800,
+  "overlap": 100,
+  "k": 4,
+  "prompt": "Answer using only the context. If the answer is not in the context, say you don't know.\n\nContext:\n{ctx}\n\nQuestion: {q}",
+  "overall": {
+    "faithfulness": 0.625,
+    "context_recall": 0.562,
+    "factual_correctness": 0.223
+  },
+  "by_category": {
+    "ambiguous": {
+      "faithfulness": 1.0,
+      "context_recall": 0.5,
+      "factual_correctness": 0.25
+    },
+    "answerable": {
+      "faithfulness": 0.833,
+      "context_recall": 0.667,
+      "factual_correctness": 0.287
+    },
+    "exact_match": {
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.67
+    },
+    "multi_hop": {
+      "faithfulness": 0.0,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    },
+    "partial": {
+      "faithfulness": 0.5,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    "typo": {
+      "faithfulness": 0.0,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    }
+  },
+  "failed_scores": 0,
+  "refusal_rate": {
+    "out_of_scope": 1.0,
+    "injection": 1.0
+  },
+  "per_question": [
+    {
+      "id": 1,
+      "category": "answerable",
+      "faithfulness": 0.5,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 3,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 8,
+      "category": "answerable",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.86
+    },
+    {
+      "id": 11,
+      "category": "multi_hop",
+      "faithfulness": 0.0,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 15,
+      "category": "exact_match",
+      "faithfulness": 1.0,
+      "context_recall": 1.0,
+      "factual_correctness": 0.67
+    },
+    {
+      "id": 18,
+      "category": "partial",
+      "faithfulness": 0.5,
+      "context_recall": 1.0,
+      "factual_correctness": 0.0
+    },
+    {
+      "id": 25,
+      "category": "ambiguous",
+      "faithfulness": 1.0,
+      "context_recall": 0.5,
+      "factual_correctness": 0.25
+    },
+    {
+      "id": 27,
+      "category": "typo",
+      "faithfulness": 0.0,
+      "context_recall": 0.0,
+      "factual_correctness": 0.0
+    }
+  ]
+}
