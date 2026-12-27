@@ -4,7 +4,7 @@ Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate i
 
 ![ci](https://github.com/Deepak-dey/llmops-rag/actions/workflows/ci.yml/badge.svg)
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, a first local Ragas baseline, a local pytest quality gate, and CI lint + golden-set tests (Part 1) are done. Hosted PR eval gating, prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local and CI Ragas baselines, pytest quality gates, and GitHub Actions CI (lint, golden-set tests, and 10-question PR eval gate on PR #2) are built. Prompt versioning, cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
 
 ## What this project is
 
@@ -83,17 +83,19 @@ app/
   main.py       # ask() and a small CLI; logs the trace ID per request
   log.py        # logger setup
 evals/
-  collect_answers.py   # run the golden set through the app, save answers and trace IDs
-  run_ragas.py         # score answers with Ragas, check refusals, write results/latest.json
-  thresholds.json      # score floors used by the gate
-  baseline_v1.json     # frozen baseline results
-.github/workflows/ci.yml   # lint (ruff) and golden-set tests on push and PR
+  collect_answers.py   # run the golden set (or GOLDEN_PATH) through the app, save answers and trace IDs
+  run_ragas.py         # score answers with Ragas (paced + retries + fail-fast), write results/latest.json
+  thresholds.json      # local score floors used by the gate
+  thresholds_ci.json   # CI score floors for the 10-question subset (Groq app + Gemini judge)
+  baseline_v1.json     # frozen local baseline results (qwen2.5:7b judge)
+  baseline_ci.json     # frozen CI baseline results (qwen/qwen3.8-27b app + gemini-2.5-flash judge)
+.github/workflows/ci.yml   # lint (ruff), golden-set tests, and PR eval gate
 requirements.txt           # runtime deps + pytest (ruff installed in CI)
 tests/
   test_golden_set.py   # golden set format check
-  test_eval_gate.py    # fails if scores fall below thresholds.json
+  test_eval_gate.py    # fails if scores fall below thresholds (EVAL_THRESHOLDS)
 data/docs/      # source documents (public only) + NOTICE.md
-data/eval/      # golden.jsonl, the hand-written evaluation set
+data/eval/      # golden.jsonl (30 questions) and golden_ci.jsonl (10-question CI subset)
 .chroma/        # local vector store (git-ignored)
 LICENSE         # MIT, for the code in this repo
 ```
@@ -115,7 +117,8 @@ LICENSE         # MIT, for the code in this repo
 | 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
 | 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Re-scoring gave overall faithfulness 0.630 against 0.624 the first time, with context recall and factual correctness unchanged, so the local judge is close to stable but not exactly deterministic. |
 | 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
-| 6 | In progress | Part 1 merged (`d440ce5`): `.github/workflows/ci.yml` runs `ruff` and `tests/test_golden_set.py` on push/PR (installs from `requirements.txt` + `ruff`). Part 2 judge validated: free hosted `gemini-2.5-flash` scored 24/24 with `failed_scores: 0` (`0.701 / 0.493 / 0.367`, refusal `1.0 / 1.0`) after adding `Semaphore(1)`, sequential metric calls (2s pause), and `429`/`503` retries in `evals/run_ragas.py` (`12m 18s`). Remaining: hosted app model, 10-question CI subset, `thresholds_ci.json`, PR eval job, and proving CI blocks a bad PR. |
+| 6 | Done (PR #2 green) | Part 1 merged (`d440ce5`): `ruff` + `tests/test_golden_set.py` on push/PR. Part 2 built on `ci/day6-eval-gate` (PR #2, green run `51755678007`): 10-question CI subset (`data/eval/golden_ci.jsonl`), env-configurable `collect_answers.py` / `test_eval_gate.py`, split app (`qwen/qwen3.8-27b` on Groq) vs. judge (`gemini-2.5-flash` on Google AI Studio), `max_retries=0` + `sleep(5)` + 2 retries + fail-fast in `run_ragas.py`, `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`, frozen `baseline_ci.json` / `thresholds_ci.json` (`0.52 / 0.46 / 0.12`, refusals `1.0`). PR #2 passed all 6 gate tests (`0.625 / 0.562 / 0.259`, `failed_scores: 0`, refusals `1.0 / 1.0`, `eval` 8m 19s). |
+| 7 | Next | Merge PR #2, prove a deliberately bad PR gets blocked (and inspect the artifact), then prompt versioning in `prompts/`. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -129,11 +132,11 @@ Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfuln
 
 Day 5 notes: The quality gate turns the baseline into a rule. Floors sit 0.05 under baseline v1: faithfulness 0.57, context recall 0.55, factual correctness 0.35, and a refusal rate of 1.0 for out_of_scope and injection (a safety case that is currently perfect). The gate checks overall scores and refusal rates only, because categories of 2 to 4 questions are too small to gate on. The baseline is kept in `evals/baseline_v1.json` so that later runs, which overwrite `latest.json`, can never silently change what "baseline" means. A second scoring run moved overall faithfulness by 0.006, well inside the 0.05 margin. The gate was proven by raising one floor to 0.99 and watching exactly that test fail, then restoring the floor.
 
-Day 6 notes: Every push and pull request now runs ruff and the golden set tests on a clean machine (PR #1 merged as `d440ce5`; installs from `requirements.txt` plus `ruff` — no `requirements-dev.txt`). The first CI run failed because `pytest` was missing from `requirements.txt`, which is the kind of hidden dependency CI exists to catch. For Part 2, free hosted judges were tested before wiring CI: Hugging Face Router returned `402` (free accounts get $0 credits), Groq (`openai/gpt-oss-120b` and `qwen/qwen3.8-27b`) passed Ragas on Q1 but is capped at 100 req/day and 8,000 TPM, and Google AI Studio `gemini-2.5-flash` completed all 24 questions. An initial `gemini-2.5-flash` run with `Semaphore(4)` and parallel metrics failed 66/72 calls with `429`; switching `evals/run_ragas.py` to `Semaphore(1)`, sequential metrics with a 2s pause, and up to 3 retries (`15s/30s/45s`) on `429`/`503` brought `failed_scores` to `0` (`12m 18s`). Two `gemini-2.5-flash` runs on the same `answers.json` gave `0.743 / 0.444 / 0.342` (Dec 23) and `0.701 / 0.493 / 0.367` (Dec 24) — up to `0.049` swing, much noisier than local `qwen2.5:7b` (`0.006`) and shifted far from local scores (`0.624 / 0.608 / 0.400`). That confirms CI needs its own `thresholds_ci.json` with a wider margin (~0.08–0.10), while refusal floors stay at `1.0`. The app's `app/generate.py` still lacks retries/timeouts (tracked in Phase 4).
+Day 6 notes: Every push and pull request runs ruff and the golden set tests on a clean machine (PR #1 merged as `d440ce5`; installs from `requirements.txt` plus `ruff` — no `requirements-dev.txt`). On Dec 25, Part 2 added a 10-question CI subset (`data/eval/golden_ci.jsonl`, covering all 8 categories), removed the stray `0:` file and duplicate `.gitignore` line, parametrized `GOLDEN_PATH` / `EVAL_RESULTS` / `EVAL_THRESHOLDS`, fixed `eval:` YAML indentation, and wired the PR-only `eval` job (fork-safe `if:` guard, `timeout-minutes: 15`, `actions/upload-artifact@v4` with `if: always()`). First CI run (`51748743275`, Gemini for both app + judge) timed out at 15m from `429` retries — checking AI Studio's rate limits showed `gemini-2.5-flash` hitting the `15 RPM / 500 RPD` pool (`18/15` RPM and `498/500` RPD). Fixed by splitting app calls to Groq (`qwen/qwen3.8-27b` via `GROQ_API_KEY`, avoiding self-grading bias), setting `max_retries=0` on `AsyncOpenAI`, pacing `sleep(5)` between metrics, capping retries at 2 (`15s/30s`), stopping early with accurate `failed_scores` (`+ unscored`), and adding `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`. Run `51754494731` finished in `5m 35s` (`failed_scores: 0`, `0.625 / 0.562 / 0.223`, refusals `1.0`) and correctly blocked PR #2 against the old Gemini-app floor (`0.65`) while uploading `eval-results`. Re-baselining `evals/baseline_ci.json` from that artifact and setting `evals/thresholds_ci.json` `~0.10` below (`0.52 / 0.46 / 0.12`, refusals `1.0`) turned run `51755678007` green (`0.625 / 0.562 / 0.259`, `failed_scores: 0`, 6/6 gate tests passed, `eval` 8m 19s). Note: `langfuse.openai` still prints a harmless `without public_key` warning in CI when tracing is disabled. The app's `app/generate.py` still lacks retries/timeouts (tracked in Phase 4).
 
 ## Roadmap
 
-### Phase 1: LLMOps core (days 2 to 10)
+### Phase 1: LLMOps core (days 2 to 10 — currently day 7 of 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON

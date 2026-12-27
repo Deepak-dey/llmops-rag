@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 
 from dotenv import load_dotenv
@@ -9,6 +10,7 @@ from app.main import ask
 
 load_dotenv()
 
+GOLDEN_PATH = os.getenv("GOLDEN_PATH", "data/eval/golden.jsonl")
 log = get_logger(__name__)
 OUT = pathlib.Path("evals/results")
 
@@ -23,7 +25,7 @@ def run_one(g):
 def main():
     """Run all golden-set questions through the app and save answers with trace IDs."""
     OUT.mkdir(parents=True, exist_ok=True)
-    with open("data/eval/golden.jsonl") as f:
+    with open(GOLDEN_PATH) as f:
         golden = [json.loads(line) for line in f]
 
     rows = []
