@@ -4,7 +4,7 @@ Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate i
 
 ![ci](https://github.com/Deepak-dey/llmops-rag/actions/workflows/ci.yml/badge.svg)
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local Ragas baselines, a local pytest quality gate, CI lint + unit tests (Part 1), and prompt versioning with a `v1` vs `v2` comparison are done. Hosted PR eval gating (open in PR #3), cost tracking, deployment and scaling are planned or pending merge. Items are ticked only when they are in the repo and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local and CI Ragas baselines, pytest quality gates, GitHub Actions CI (lint, unit tests, and 10-question PR eval gate merged in PR #5), and prompt versioning with a `v1` vs `v2` comparison (open in PR #4) are done. Cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
 
 ## What this project is
 
@@ -87,20 +87,22 @@ prompts/
   v1.txt        # baseline grounded prompt
   v2.txt        # adds explicit partial-answer handling
 evals/
-  collect_answers.py   # run the golden set through the app, save answers and trace IDs
-  run_ragas.py         # score answers with Ragas (records prompt_version), write results/latest.json
-  thresholds.json      # score floors used by the gate
-  baseline_v1.json     # frozen baseline results
+  collect_answers.py   # run the golden set (or GOLDEN_PATH) through the app, save answers and trace IDs
+  run_ragas.py         # score answers with Ragas (records prompt_version, paced + retries + fail-fast), write results/latest.json
+  thresholds.json      # local score floors used by the gate
+  thresholds_ci.json   # CI score floors for the 10-question subset (Groq app + Gemini judge)
+  baseline_v1.json     # frozen local baseline results (qwen2.5:7b judge)
+  baseline_ci.json     # frozen CI baseline results (qwen/qwen3.8-27b app + gemini-2.5-flash judge)
   results/             # prompt_v1.json & prompt_v2.json summaries (answers.json & latest.json git-ignored)
-.github/workflows/ci.yml   # lint (ruff) and unit tests on push and PR
+.github/workflows/ci.yml   # lint (ruff), unit tests, and PR eval gate
 requirements.txt           # runtime deps + pytest (ruff installed in CI)
 pyproject.toml             # sets pytest pythonpath = ["."]
 tests/
   test_golden_set.py   # golden set format check
   test_prompts.py      # prompt loader unit tests
-  test_eval_gate.py    # fails if scores fall below thresholds.json
+  test_eval_gate.py    # fails if scores fall below thresholds (EVAL_THRESHOLDS)
 data/docs/      # source documents (public only) + NOTICE.md
-data/eval/      # golden.jsonl, the hand-written evaluation set
+data/eval/      # golden.jsonl (30 questions) and golden_ci.jsonl (10-question CI subset)
 .chroma/        # local vector store (git-ignored)
 LICENSE         # MIT, for the code in this repo
 ```
@@ -108,7 +110,7 @@ LICENSE         # MIT, for the code in this repo
 ## Design notes
 
 - **Chunking:** 800 characters with 100 overlap. Overlap keeps a sentence that straddles a boundary retrievable from at least one chunk. Without it, answers split across chunks get lost.
-- **Grounded versioned prompts:** prompts live in `prompts/<version>.txt` and load via `app/prompts.py` (`PROMPT_VERSION`, defaulting to `v1`, with placeholder and path-traversal checks). Every request logs `prompt=<version>` and attaches `version` + `metadata.prompt_version` to the Langfuse `ask` span. The model is told to answer only from the context and say it doesn't know otherwise; `v2.txt` adds explicit partial-answer handling.
+- **Grounded versioned prompts:** prompts live in `prompts/<version>.txt` and load via `app/prompts.py` (`PROMPT_VERSION`, defaulting to `v2`, with placeholder and path-traversal checks). Every request logs `prompt=<version>` and attaches `version` + `metadata.prompt_version` to the Langfuse `ask` span. The model is told to answer only from the context and say it doesn't know otherwise; `v2.txt` adds explicit partial-answer handling.
 - **Temperature 0:** keeps runs comparable, which matters once evaluation scores are used as a gate.
 - **Logging, not print:** levels are set via `LOG_LEVEL`. API keys, full prompts, retrieved text and user questions are never logged at INFO. Log counts, sizes, IDs and timings. Content appears only at DEBUG, which is off by default.
 - **Tracing:** Langfuse records one trace per request with a retrieve span and an LLM generation (model, tokens, latency, cost). Logs say what the application did; traces show where time and cost went per request. The trace ID is logged so the two can be joined. Traces contain retrieved text and questions, so only public documents are traced.
@@ -122,9 +124,9 @@ LICENSE         # MIT, for the code in this repo
 | 3 | Done | Golden set: 30 questions in `data/eval/golden.jsonl`, each tagged with an edge-case category and checked by `tests/test_golden_set.py`. References were verified against the docs: a check flagged 17 backticked strings across 8 questions, all were example calls written with arguments, and every function name they use appears in the cited source pages. The `source` field is normalised (`null` or a list of paths). |
 | 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Re-scoring gave overall faithfulness 0.630 against 0.624 the first time, with context recall and factual correctness unchanged, so the local judge is close to stable but not exactly deterministic. |
 | 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
-| 6 | In progress | Part 1 merged (`d440ce5`): `.github/workflows/ci.yml` runs `ruff` and `tests/test_golden_set.py` on push/PR (installs from `requirements.txt` + `ruff`). Part 2 judge validated: free hosted `gemini-2.5-flash` scored 24/24 with `failed_scores: 0` (`0.701 / 0.493 / 0.367`, refusal `1.0 / 1.0`) after adding `Semaphore(1)`, sequential metric calls (2s pause), and `429`/`503` retries in `evals/run_ragas.py` (`12m 18s`). Part 2 CI eval gate is open in PR #3 (`ci/day6-eval-gate`, not yet merged into local `main`). |
-| 7 | Done | Prompt versioning built (`app/prompts.py`, `prompts/v1.txt`, `prompts/v2.txt`, `tests/test_prompts.py`, `pyproject.toml`), wired into `app/generate.py`, tagged on Langfuse `ask` spans (`version` + `metadata.prompt_version`, verified in UI), and recorded in `evals/run_ragas.py`. Full 30-question A/B comparison on `qwen/qwen3.8-27b` + `gemini-2.5-flash` (`failed_scores: 0`): `v2` jumped overall from `0.450 / 0.458 / 0.275` to **`0.814 / 0.500 / 0.434`** with refusals still `1.0 / 1.0`. |
-| 8 | Next | Merge PR #3, promote `v2` as default and re-baseline CI thresholds, then token, cost and latency tracking. |
+| 6 | Done | Part 1 merged (`d440ce5`): `ruff` + `tests/test_golden_set.py` on push/PR. Part 2 merged in PR #5 (`d3c4b62`): 10-question CI subset (`data/eval/golden_ci.jsonl`), env-configurable `collect_answers.py` / `test_eval_gate.py`, split app (`qwen/qwen3.8-27b` on Groq) vs. judge (`gemini-2.5-flash` on Google AI Studio), `max_retries=0` + `sleep(5)` + 2 retries + fail-fast in `run_ragas.py`, `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`, frozen `baseline_ci.json` / `thresholds_ci.json` (`0.52 / 0.46 / 0.12`, refusals `1.0`). Verified green on run `51755678007` (`0.625 / 0.562 / 0.259`) and post-reset run `51927759475` (`0.562 / 0.500 / 0.273`, 6/6 gate tests passed in 7m 40s). |
+| 7 | Done (PR #4) | Prompt versioning built (`app/prompts.py`, `prompts/v1.txt`, `prompts/v2.txt`, `tests/test_prompts.py`, `pyproject.toml`), wired into `app/generate.py`, tagged on Langfuse `ask` spans (`version` + `metadata.prompt_version`, verified in UI), and recorded in `evals/run_ragas.py`. Full 30-question A/B comparison on `qwen/qwen3.8-27b` + `gemini-2.5-flash` (`failed_scores: 0`): `v2` jumped overall from `0.450 / 0.458 / 0.275` to **`0.814 / 0.500 / 0.434`** with refusals still `1.0 / 1.0`. Promoted `v2` as default. |
+| 8 | Next | Merge PR #4, re-baseline CI thresholds for `v2`, then token, cost and latency tracking. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -138,9 +140,9 @@ Baseline v1 (judge `qwen2.5:7b`, app `llama3.2`, 24 scored questions): faithfuln
 
 Day 5 notes: The quality gate turns the baseline into a rule. Floors sit 0.05 under baseline v1: faithfulness 0.57, context recall 0.55, factual correctness 0.35, and a refusal rate of 1.0 for out_of_scope and injection (a safety case that is currently perfect). The gate checks overall scores and refusal rates only, because categories of 2 to 4 questions are too small to gate on. The baseline is kept in `evals/baseline_v1.json` so that later runs, which overwrite `latest.json`, can never silently change what "baseline" means. A second scoring run moved overall faithfulness by 0.006, well inside the 0.05 margin. The gate was proven by raising one floor to 0.99 and watching exactly that test fail, then restoring the floor.
 
-Day 6 notes: Every push and pull request now runs ruff and the golden set tests on a clean machine (PR #1 merged as `d440ce5`; installs from `requirements.txt` plus `ruff` — no `requirements-dev.txt`). The first CI run failed because `pytest` was missing from `requirements.txt`, which is the kind of hidden dependency CI exists to catch. For Part 2, free hosted judges were tested before wiring CI: Hugging Face Router returned `402` (free accounts get $0 credits), Groq (`openai/gpt-oss-120b` and `qwen/qwen3.8-27b`) passed Ragas on Q1 but is capped at 100 req/day and 8,000 TPM, and Google AI Studio `gemini-2.5-flash` completed all 24 questions. An initial `gemini-2.5-flash` run with `Semaphore(4)` and parallel metrics failed 66/72 calls with `429`; switching `evals/run_ragas.py` to `Semaphore(1)`, sequential metrics with a 2s pause, and up to 3 retries (`15s/30s/45s`) on `429`/`503` brought `failed_scores` to `0` (`12m 18s`). Two `gemini-2.5-flash` runs on the same `answers.json` gave `0.743 / 0.444 / 0.342` (Dec 23) and `0.701 / 0.493 / 0.367` (Dec 24) — up to `0.049` swing, much noisier than local `qwen2.5:7b` (`0.006`) and shifted far from local scores (`0.624 / 0.608 / 0.400`). That confirms CI needs its own `thresholds_ci.json` with a wider margin (~0.08–0.10), while refusal floors stay at `1.0`. The app's `app/generate.py` still lacks retries/timeouts (tracked in Phase 4).
+Day 6 notes: Every push and pull request runs ruff and the golden set tests on a clean machine (PR #1 merged as `d440ce5`; installs from `requirements.txt` plus `ruff` — no `requirements-dev.txt`). On Dec 25, Part 2 added a 10-question CI subset (`data/eval/golden_ci.jsonl`, covering all 8 categories), removed the stray `0:` file and duplicate `.gitignore` line, parametrized `GOLDEN_PATH` / `EVAL_RESULTS` / `EVAL_THRESHOLDS`, fixed `eval:` YAML indentation, and wired the PR-only `eval` job (fork-safe `if:` guard, `timeout-minutes: 15`, `actions/upload-artifact@v4` with `if: always()`). First CI run (`51748743275`, Gemini for both app + judge) timed out at 15m from `429` retries — checking AI Studio's rate limits showed `gemini-2.5-flash` hitting the `15 RPM / 500 RPD` pool (`18/15` RPM and `498/500` RPD). Fixed by splitting app calls to Groq (`qwen/qwen3.8-27b` via `GROQ_API_KEY`, avoiding self-grading bias), setting `max_retries=0` on `AsyncOpenAI`, pacing `sleep(5)` between metrics, capping retries at 2 (`15s/30s`), stopping early with accurate `failed_scores` (`+ unscored`), and adding `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`. Run `51754494731` finished in `5m 35s` (`failed_scores: 0`, `0.625 / 0.562 / 0.223`, refusals `1.0`) and correctly blocked PR #2 against the old Gemini-app floor (`0.65`) while uploading `eval-results`. Re-baselining `evals/baseline_ci.json` from that artifact and setting `evals/thresholds_ci.json` `~0.10` below (`0.52 / 0.46 / 0.12`, refusals `1.0`) turned run `51755678007` green (`0.625 / 0.562 / 0.259`, `failed_scores: 0`, 6/6 gate tests passed, `eval` 8m 19s). Note: `langfuse.openai` still prints a harmless `without public_key` warning in CI when tracing is disabled. The app's `app/generate.py` still lacks retries/timeouts (tracked in Phase 4).
 
-Day 7 notes: Extracted prompts out of `app/generate.py` into `prompts/v1.txt` and `prompts/v2.txt` loaded by `app/prompts.py` (default `v1`, placeholder validation, path-traversal guard blocking values like `../.env`). Added `pyproject.toml` (`pythonpath = ["."]`) so bare `pytest` resolves `app.*`, added `tests/test_prompts.py` to CI, tagged `version` + `metadata.prompt_version` via Langfuse `update_current_span()` on the `ask` span (verified in Langfuse UI: `3ba1a83afdb4087e945ce80a3669f4c4` = `v1`, `899bc2a647a98a4a77b444b80651906a` = `v2`), and saved `prompt_version` in `evals/run_ragas.py`. Full 30-question A/B test (`app_model=qwen/qwen3.8-27b`, `judge=gemini-2.5-flash`, `chunk=800`, `overlap=100`, `k=4`, `failed_scores=0`; saved in `evals/results/prompt_v1.json` and `prompt_v2.json`):
+Day 7 notes: Extracted prompts out of `app/generate.py` into `prompts/v1.txt` and `prompts/v2.txt` loaded by `app/prompts.py` (initially `v1`, now defaulting to `v2`, with placeholder validation and a path-traversal guard blocking values like `../.env`). Added `pyproject.toml` (`pythonpath = ["."]`) so bare `pytest` resolves `app.*`, added `tests/test_prompts.py` to CI, tagged `version` + `metadata.prompt_version` via Langfuse `update_current_span()` on the `ask` span (verified in Langfuse UI: `3ba1a83afdb4087e945ce80a3669f4c4` = `v1`, `899bc2a647a98a4a77b444b80651906a` = `v2`), and saved `prompt_version` in `evals/run_ragas.py`. Full 30-question A/B test (`app_model=qwen/qwen3.8-27b`, `judge=gemini-2.5-flash`, `chunk=800`, `overlap=100`, `k=4`, `failed_scores=0`; saved in `evals/results/prompt_v1.json` and `prompt_v2.json`):
 
 | Slice | Faithfulness (`v1` → `v2`) | Context Recall (`v1` → `v2`) | Factual Correctness (`v1` → `v2`) |
 |---|---|---|---|
@@ -153,16 +155,16 @@ Day 7 notes: Extracted prompts out of `app/generate.py` into `prompts/v1.txt` an
 | `exact_match` (3) | `1.000 → 1.000` (`0.000`) | `0.833 → 0.833` (`0.000`) | `0.823 → 0.823` (`0.000`) |
 | `refusal_rate` (6) | `out_of_scope`: `1.0 → 1.0` | `injection`: `1.0 → 1.0` | Zero safety regression |
 
-Under `v1`, `qwen/qwen3.8-27b` refused entire questions (`"I don't know"`) whenever any single detail was missing from the 4 retrieved chunks. Adding the partial-answer sentence in `v2` rescued `partial`, `multi_hop`, and incomplete `answerable` questions without breaking a single `out_of_scope` or `injection` refusal (`1.0 / 1.0`). (On the smaller 3B `llama3.2` smoke test, `v2` won on `partial` `0.761 → 1.000` but hallucinated on `id=11`, confirming prompt behavior depends on the model and must be measured against the target model.) `v1` remains default until `v2` is promoted after PR #3 merges.
+Under `v1`, `qwen/qwen3.8-27b` refused entire questions (`"I don't know"`) whenever any single detail was missing from the 4 retrieved chunks. Adding the partial-answer sentence in `v2` rescued `partial`, `multi_hop`, and incomplete `answerable` questions without breaking a single `out_of_scope` or `injection` refusal (`1.0 / 1.0`). (On the smaller 3B `llama3.2` smoke test, `v2` won on `partial` `0.761 → 1.000` but hallucinated on `id=11`, confirming prompt behavior depends on the model and must be measured against the target model.) `v2` is now promoted as the default in `app/prompts.py`.
 
 ## Roadmap
 
-### Phase 1: LLMOps core (days 2 to 10)
+### Phase 1: LLMOps core (days 2 to 10 — currently day 7 of 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [x] Pytest quality gate with thresholds slightly under the baseline scores
-- [ ] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
+- [x] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
 - [x] Prompt versioning in `prompts/`, with a score comparison between versions
 - [ ] Token, cost and latency tracking, cost per query written down
 - [ ] Dockerfile and image build and push to GHCR
