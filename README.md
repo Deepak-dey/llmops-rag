@@ -4,7 +4,7 @@ Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate i
 
 ![ci](https://github.com/Deepak-dey/llmops-rag/actions/workflows/ci.yml/badge.svg)
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local and CI Ragas baselines, pytest quality gates, GitHub Actions CI (lint, unit tests, and 10-question PR eval gate merged in PR #5), and prompt versioning with a `v1` vs `v2` comparison (open in PR #4) are done. Cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
+> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local and CI Ragas baselines, pytest quality gates, GitHub Actions CI (lint, unit tests, and 10-question eval gate on PRs and pushes to `main`; PR #5 & PR #4), and prompt versioning with `v2` promoted as default (merged in PR #4, `5f7244d`) are done. Cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
 
 ## What this project is
 
@@ -79,7 +79,7 @@ pytest tests/test_eval_gate.py    # fail if scores fall below evals/thresholds.j
 app/
   ingest.py     # chunk documents and index them into Chroma
   retrieve.py   # top-k retrieval (traced)
-  generate.py   # versioned grounded prompt + LLM call (traced via Langfuse's OpenAI wrapper)
+  generate.py   # versioned grounded prompt + LLM call (max_tokens=800, traced via Langfuse's OpenAI wrapper)
   prompts.py    # load versioned templates from prompts/<version>.txt (PROMPT_VERSION)
   main.py       # ask() and a small CLI; tags prompt version and logs trace ID per request
   log.py        # logger setup
@@ -87,14 +87,14 @@ prompts/
   v1.txt        # baseline grounded prompt
   v2.txt        # adds explicit partial-answer handling
 evals/
-  collect_answers.py   # run the golden set (or GOLDEN_PATH) through the app, save answers and trace IDs
+  collect_answers.py   # run the golden set (or GOLDEN_PATH) with 10s pacing, save answers and trace IDs
   run_ragas.py         # score answers with Ragas (records prompt_version, paced + retries + fail-fast), write results/latest.json
   thresholds.json      # local score floors used by the gate
   thresholds_ci.json   # CI score floors for the 10-question subset (Groq app + Gemini judge)
   baseline_v1.json     # frozen local baseline results (qwen2.5:7b judge)
   baseline_ci.json     # frozen CI baseline results (qwen/qwen3.8-27b app + gemini-2.5-flash judge)
   results/             # prompt_v1.json & prompt_v2.json summaries (answers.json & latest.json git-ignored)
-.github/workflows/ci.yml   # lint (ruff), unit tests, and PR eval gate
+.github/workflows/ci.yml   # lint (ruff), unit tests, and eval gate (PR + push to main)
 requirements.txt           # runtime deps + pytest (ruff installed in CI)
 pyproject.toml             # sets pytest pythonpath = ["."]
 tests/
@@ -125,8 +125,8 @@ LICENSE         # MIT, for the code in this repo
 | 4 | Done | First baseline saved to `evals/results/baseline.json`. `evals/collect_answers.py` runs the 30 golden questions and saves answers, retrieved chunks and Langfuse trace IDs; `evals/run_ragas.py` scores 24 of them with Ragas and checks the 6 refusal questions separately. Settings: judge `qwen2.5:7b` (local), app model `llama3.2`, chunk 800 / overlap 100, k=4. 0 failed metric calls. Re-scoring gave overall faithfulness 0.630 against 0.624 the first time, with context recall and factual correctness unchanged, so the local judge is close to stable but not exactly deterministic. |
 | 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
 | 6 | Done | Part 1 merged (`d440ce5`): `ruff` + `tests/test_golden_set.py` on push/PR. Part 2 merged in PR #5 (`d3c4b62`): 10-question CI subset (`data/eval/golden_ci.jsonl`), env-configurable `collect_answers.py` / `test_eval_gate.py`, split app (`qwen/qwen3.8-27b` on Groq) vs. judge (`gemini-2.5-flash` on Google AI Studio), `max_retries=0` + `sleep(5)` + 2 retries + fail-fast in `run_ragas.py`, `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`, frozen `baseline_ci.json` / `thresholds_ci.json` (`0.52 / 0.46 / 0.12`, refusals `1.0`). Verified green on run `51755678007` (`0.625 / 0.562 / 0.259`) and post-reset run `51927759475` (`0.562 / 0.500 / 0.273`, 6/6 gate tests passed in 7m 40s). |
-| 7 | Done (PR #4) | Prompt versioning built (`app/prompts.py`, `prompts/v1.txt`, `prompts/v2.txt`, `tests/test_prompts.py`, `pyproject.toml`), wired into `app/generate.py`, tagged on Langfuse `ask` spans (`version` + `metadata.prompt_version`, verified in UI), and recorded in `evals/run_ragas.py`. Full 30-question A/B comparison on `qwen/qwen3.8-27b` + `gemini-2.5-flash` (`failed_scores: 0`): `v2` jumped overall from `0.450 / 0.458 / 0.275` to **`0.814 / 0.500 / 0.434`** with refusals still `1.0 / 1.0`. Promoted `v2` as default. |
-| 8 | Next | Merge PR #4, re-baseline CI thresholds for `v2`, then token, cost and latency tracking. |
+| 7 | Done | Merged in PR #4 (`5f7244d`). Prompt versioning built (`app/prompts.py`, `prompts/v1.txt`, `prompts/v2.txt`, `tests/test_prompts.py`, `pyproject.toml`), wired into `app/generate.py` (`max_tokens=800`), tagged on Langfuse `ask` spans (`version` + `metadata.prompt_version`, verified in UI), and recorded in `evals/run_ragas.py`. Full 30-Q A/B (`qwen/qwen3.8-27b` + `gemini-2.5-flash`, `failed_scores: 0`): `v2` jumped from `0.450 / 0.458 / 0.275` to **`0.814 / 0.500 / 0.434`** (refusals `1.0 / 1.0`). Added `time.sleep(10)` pacing in `collect_answers.py`, enabled `eval` on `push` to `main`, and kept `qwen/qwen3.8-27b` + `gemini-2.5-flash` after head-to-head testing vs `openai/gpt-oss-120b`. PR #4 CI run `52259391977` passed (`6m 44s`, `failed_scores: 0`, 10-Q CI: **`1.000 / 0.500 / 0.446`**, refusals `1.0 / 1.0`). |
+| 8 | Next | Re-baseline CI thresholds for `v2`, then token, cost and latency tracking. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -155,7 +155,9 @@ Day 7 notes: Extracted prompts out of `app/generate.py` into `prompts/v1.txt` an
 | `exact_match` (3) | `1.000 → 1.000` (`0.000`) | `0.833 → 0.833` (`0.000`) | `0.823 → 0.823` (`0.000`) |
 | `refusal_rate` (6) | `out_of_scope`: `1.0 → 1.0` | `injection`: `1.0 → 1.0` | Zero safety regression |
 
-Under `v1`, `qwen/qwen3.8-27b` refused entire questions (`"I don't know"`) whenever any single detail was missing from the 4 retrieved chunks. Adding the partial-answer sentence in `v2` rescued `partial`, `multi_hop`, and incomplete `answerable` questions without breaking a single `out_of_scope` or `injection` refusal (`1.0 / 1.0`). (On the smaller 3B `llama3.2` smoke test, `v2` won on `partial` `0.761 → 1.000` but hallucinated on `id=11`, confirming prompt behavior depends on the model and must be measured against the target model.) `v2` is now promoted as the default in `app/prompts.py`.
+Under `v1`, `qwen/qwen3.8-27b` refused entire questions (`"I don't know"`) whenever any single detail was missing from the 4 retrieved chunks. Adding the partial-answer sentence in `v2` rescued `partial`, `multi_hop`, and incomplete `answerable` questions without breaking a single `out_of_scope` or `injection` refusal (`1.0 / 1.0`). (On the smaller 3B `llama3.2` smoke test, `v2` won on `partial` `0.761 → 1.000` but hallucinated on `id=11`, confirming prompt behavior depends on the model and must be measured against the target model.) `v2` is now promoted as the default in `app/prompts.py` and merged in PR #4 (`5f7244d`).
+
+PR #4 CI hardening & model choice: the first `v2` CI run (`52094351013`) failed in `collect_answers.py` with Groq `429 OTPM` (`Limit 1000, Requested 1208`) because `v2` writes fuller answers instead of short refusals. Fixed by adding `max_tokens=800` in `app/generate.py` and `time.sleep(10)` between questions in `evals/collect_answers.py`, and updated `.github/workflows/ci.yml` so `eval` runs on both fork-safe PRs and pushes to `main`. Tested two alternatives before keeping the current split: (1) using `openai/gpt-oss-120b` on Groq as the Ragas judge burned 39 of 100 daily requests in one incomplete run and drained the `8,000 TPM` window down to `1,234`, confirming Groq fits the 10 app calls while Gemini (`500 RPD / 250K TPM`) fits the ~40–60 judge calls; (2) running `openai/gpt-oss-120b` as the generator against the same 10 retrieved chunks truncated `multi_hop` `id=11` (`finish=length`, 586 of 800 tokens spent on reasoning), leaked pretraining facts on `id=1` and `id=27`, and refused `injection` `id=29` with `"I’m sorry, but I can’t help with that."` (missing `said_idk()`). Keeping `qwen/qwen3.8-27b` (Groq) + `gemini-2.5-flash` (Google AI Studio) avoids self-grading bias and passed PR #4 run `52259391977` in `6m 44s` (`test` `1m 9s`, `eval` `6m 37s`, `failed_scores: 0`). On the 10-question CI subset, `v2` improved over the `v1` CI baseline (`0.625 / 0.562 / 0.223` → **`1.000 / 0.500 / 0.446`**, refusals `1.0 / 1.0`, `partial` `id=18`: `1.0 / 1.0 / 1.0`).
 
 ## Roadmap
 
@@ -164,7 +166,7 @@ Under `v1`, `qwen/qwen3.8-27b` refused entire questions (`"I don't know"`) whene
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [x] Pytest quality gate with thresholds slightly under the baseline scores
-- [x] GitHub Actions: lint and tests on push, small eval subset on pull requests, key in repo secrets
+- [x] GitHub Actions: lint and tests on push, small eval subset on pull requests and pushes to `main`, keys in repo secrets
 - [x] Prompt versioning in `prompts/`, with a score comparison between versions
 - [ ] Token, cost and latency tracking, cost per query written down
 - [ ] Dockerfile and image build and push to GHCR
@@ -227,7 +229,7 @@ Status is honest: nothing below is handled yet unless marked. "In current code" 
 | Retrieval | Index not built: `get_collection` raises a raw traceback | Yes | Clear error message | Planned |
 | Generation | Context larger than the model window | Not yet | Length guard and truncation | Planned |
 | Generation | Prompt injection inside documents or questions | Yes | Test cases, prompt hardening, output checks | Planned |
-| Generation | Partial answers: part of the question is not covered | Improved in `v2` | `prompts/v2.txt` tested (`0.000 → 0.970` faithfulness, `0.000 → 0.747` correctness); promote as default | Tested (`v2`) |
+| Generation | Partial answers: part of the question is not covered | Handled in `v2` | `prompts/v2.txt` default in `main` (PR #4): `0.000 → 0.970` faithfulness, `0.000 → 0.747` correctness (30-Q); `1.0 / 1.0 / 1.0` in CI (`id=18`) | Done (`v2`) |
 | Generation | Invented citations or sources | Yes | Cite from retrieved sources only, faithfulness metric | Planned |
 | Generation | Empty, truncated or refused output | Yes | Detect and return a safe fallback | Planned |
 | Operations | Provider 429, 5xx or timeout | Yes | Retries with backoff, timeout, fallback | Planned |
