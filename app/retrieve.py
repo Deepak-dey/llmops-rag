@@ -1,3 +1,5 @@
+"""Top-k vector retrieval from the local ChromaDB collection, traced with Langfuse."""
+
 import chromadb
 from langfuse import observe
 

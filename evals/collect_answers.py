@@ -1,6 +1,9 @@
+"""Run the golden evaluation set through ask() and save answers with trace IDs."""
+
 import json
 import os
 import pathlib
+import time
 
 from dotenv import load_dotenv
 from langfuse import get_client, observe
@@ -32,6 +35,8 @@ def main():
     for g in golden:
         answer, chunks, trace_id = run_one(g)
         log.info("answered id=%s category=%s chunks=%d", g["id"], g["category"], len(chunks))
+        if g is not golden[-1]:
+            time.sleep(10)
         rows.append({
             **g,
             "response": answer,

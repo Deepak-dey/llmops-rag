@@ -1,3 +1,5 @@
+"""Logging configuration helper controlled by LOG_LEVEL and LOG_FILE."""
+
 import logging
 import os
 

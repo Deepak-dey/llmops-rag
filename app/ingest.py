@@ -1,3 +1,5 @@
+"""Chunk public documents under data/docs and upsert them into ChromaDB."""
+
 import pathlib
 
 import chromadb
