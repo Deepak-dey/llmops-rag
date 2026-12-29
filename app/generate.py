@@ -31,7 +31,7 @@ def generate(query, chunks):
     r = client.chat.completions.create(
         model=MODEL,
         temperature=0.0,
-        max_tokens=400,
+        max_tokens=600,
         messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(ctx=ctx, q=query)}]
     )
     latency_ms = round((time.perf_counter() - t0) *1000, 1)
