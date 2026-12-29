@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "*.md"
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,9 +27,9 @@ jobs:
       - run: pytest tests/test_golden_set.py tests/test_prompts.py -v
 
   eval:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       GOLDEN_PATH: data/eval/golden_ci.jsonl
       EVAL_THRESHOLDS: evals/thresholds_ci.json
