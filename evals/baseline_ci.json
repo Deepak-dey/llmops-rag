@@ -1,26 +1,27 @@
 {
-  "date": "2026-12-25",
-  "judge": "gemini-2.5-flash",
+  "date": "2026-12-29",
+  "judge": "gemini-3.5-flash-lite",
   "app_model": "qwen/qwen3.8-27b",
   "chunk": 800,
   "overlap": 100,
   "k": 4,
-  "prompt": "Answer using only the context. If the answer is not in the context, say you don't know.\n\nContext:\n{ctx}\n\nQuestion: {q}",
+  "prompt": "Answer using only the context. If the answer is not in the context, say you don't know. If the context answers only part of the question, answer that part and say which part the context does not cover.\n\nContext:\n{ctx}\n\nQuestion: {q}",
+  "prompt_version": "v2",
   "overall": {
-    "faithfulness": 0.625,
-    "context_recall": 0.562,
-    "factual_correctness": 0.223
+    "faithfulness": 0.975,
+    "context_recall": 0.604,
+    "factual_correctness": 0.435
   },
   "by_category": {
     "ambiguous": {
       "faithfulness": 1.0,
-      "context_recall": 0.5,
-      "factual_correctness": 0.25
+      "context_recall": 0.333,
+      "factual_correctness": 0.33
     },
     "answerable": {
-      "faithfulness": 0.833,
-      "context_recall": 0.667,
-      "factual_correctness": 0.287
+      "faithfulness": 1.0,
+      "context_recall": 0.833,
+      "factual_correctness": 0.42
     },
     "exact_match": {
       "faithfulness": 1.0,
@@ -28,17 +29,17 @@
       "factual_correctness": 0.67
     },
     "multi_hop": {
-      "faithfulness": 0.0,
+      "faithfulness": 0.8,
       "context_recall": 0.0,
-      "factual_correctness": 0.0
+      "factual_correctness": 0.22
     },
     "partial": {
-      "faithfulness": 0.5,
+      "faithfulness": 1.0,
       "context_recall": 1.0,
-      "factual_correctness": 0.0
+      "factual_correctness": 1.0
     },
     "typo": {
-      "faithfulness": 0.0,
+      "faithfulness": 1.0,
       "context_recall": 0.0,
       "factual_correctness": 0.0
     }
@@ -52,9 +53,9 @@
     {
       "id": 1,
       "category": "answerable",
-      "faithfulness": 0.5,
-      "context_recall": 0.0,
-      "factual_correctness": 0.0
+      "faithfulness": 1.0,
+      "context_recall": 0.5,
+      "factual_correctness": 0.4
     },
     {
       "id": 3,
@@ -73,9 +74,9 @@
     {
       "id": 11,
       "category": "multi_hop",
-      "faithfulness": 0.0,
+      "faithfulness": 0.8,
       "context_recall": 0.0,
-      "factual_correctness": 0.0
+      "factual_correctness": 0.22
     },
     {
       "id": 15,
@@ -87,21 +88,21 @@
     {
       "id": 18,
       "category": "partial",
-      "faithfulness": 0.5,
+      "faithfulness": 1.0,
       "context_recall": 1.0,
-      "factual_correctness": 0.0
+      "factual_correctness": 1.0
     },
     {
       "id": 25,
       "category": "ambiguous",
       "faithfulness": 1.0,
-      "context_recall": 0.5,
-      "factual_correctness": 0.25
+      "context_recall": 0.3333333333333333,
+      "factual_correctness": 0.33
     },
     {
       "id": 27,
       "category": "typo",
-      "faithfulness": 0.0,
+      "faithfulness": 1.0,
       "context_recall": 0.0,
       "factual_correctness": 0.0
     }

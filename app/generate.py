@@ -26,7 +26,7 @@ def generate(query, chunks):
     r = client.chat.completions.create(
         model=MODEL,
         temperature=0.0,
-        max_tokens=800,
+        max_tokens=400,
         messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(ctx=ctx, q=query)}]
     )
     log.info("generated answer (model=%s, prompt=%s, chunks=%d)", MODEL, PROMPT_VERSION, len(chunks))
