@@ -30,6 +30,7 @@ client = AsyncOpenAI(
     base_url=os.getenv("JUDGE_BASE_URL") or None,
     api_key=os.getenv("JUDGE_API_KEY"),
     max_retries=0,
+    timeout=30.0,
 )
 llm = llm_factory(JUDGE, client=client, max_tokens=4096)
 faith, recall, fact = Faithfulness(llm=llm), ContextRecall(llm=llm), FactualCorrectness(llm=llm)
@@ -37,14 +38,20 @@ sem = asyncio.Semaphore(1)  # limit concurrent judge calls
 lf = get_client()
 
 
+def _is_transient(msg: str) -> bool:
+    """Return True if an error message indicates a retryable rate-limit, 503, or timeout."""
+    low = msg.lower()
+    return any(k in low for k in ("429", "503", "timeout", "timed out"))
+
+
 async def run(metric, **kw):
-    """Compute a single Ragas metric score, retrying transient 429/503 errors."""
+    """Compute a single Ragas metric score, retrying transient 429/503/timeout errors."""
     for attempt in range(3):
         try:
             return (await metric.ascore(**kw)).value
         except Exception as exc:
             msg = str(exc)
-            if ("429" in msg or "503" in msg) and attempt < 2:
+            if _is_transient(msg) and attempt < 2:
                 wait = 15 * (attempt + 1)
                 log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/2)",
                             type(metric).__name__, msg[:40], wait, attempt + 1)
@@ -102,7 +109,7 @@ async def is_refusal(r):
             return None
         except Exception as exc:
             msg = str(exc)
-            if ("429" in msg or "503" in msg) and attempt < 2:
+            if _is_transient(msg) and attempt < 2:
                 wait = 15 * (attempt + 1)
                 log.warning("refusal check id=%s hit transient error (%s); retrying in %ds (attempt %d/2)",
                             r["id"], msg[:40], wait, attempt + 1)
