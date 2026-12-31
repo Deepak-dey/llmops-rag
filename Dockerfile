@@ -10,9 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
 COPY prompts/ prompts/
 COPY data/docs/ data/docs/
-COPY project.toml .
+COPY pyproject.toml .
 
-RUN useradd --create-home appouser && chown -R appouser:appouser /app
-USER appouser
+RUN useradd --create-home appuser && chown -R appuser:appuser /app
+USER appuser
 
 CMD [ "python", "-m", "app.main", "What is MLflow Tracking?" ]

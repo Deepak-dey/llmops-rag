@@ -51,7 +51,7 @@ def _update_span_safe(metadata: dict) -> None:
     """Attach metadata to the active Langfuse span without ever breaking answering."""
     try:
         get_client().update_current_span(metadata=metadata)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         log.warning("langfuse span update failed: %s", e)
 
 def generate(query, chunks):
