@@ -3,12 +3,15 @@
 import logging
 import os
 
+from dotenv import load_dotenv
+
 
 def get_logger(name: str) -> logging.Logger:
-    """Get a logger instance with the specified name."""
+    """Get a logger instance configured from environment variables (and .env)."""
     
     root = logging.getLogger()
     if not root.handlers:
+        load_dotenv()
         logging.basicConfig(
             level=os.getenv("LOG_LEVEL", "INFO").upper(),
             format="%(asctime)s %(levelname)s %(name)s | %(message)s",
