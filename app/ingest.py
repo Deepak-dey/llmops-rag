@@ -16,6 +16,22 @@ def chunk(text):
     step = CHUNK - OVERLAP
     return [text[i:i+CHUNK] for i in range(0, len(text), step)]
 
+def read_text_file(path: pathlib.Path) -> str | None:
+    """Read a UTF-8 text file, returning None for empty or binary files."""
+    raw = path.read_bytes()
+    if not raw or b"\x00" in raw:
+        log.warning("skipping empty or binary file: %s", path)
+        return None
+    try:
+        txt =raw.decode("utf-8")
+    except UnicodeDecodeError:
+        log.warning("skipping non-UTF-8 file: %s", path)
+        return None
+    if not txt.strip():
+        log.warning("skipping whitespace-only file: %s", path)
+        return None
+    return txt
+
 
 def main():
     """ Main function to ingest documents into ChromaDB. """
@@ -27,7 +43,10 @@ def main():
             continue
         if p.suffix not in (".md", ".mdx", ".txt"):
             continue
-        for i , c in enumerate(chunk(p.read_text(errors="ignore"))):
+        text = read_text_file(p)
+        if text is None:
+            continue
+        for i , c in enumerate(chunk(text)):
             ids.append(f"{p}:{i}"); docs.append(c); metas.append({"source": str(p)})
     col.upsert(ids=ids, documents=docs, metadatas=metas)
     log.info("indexed %d documents from %s", len(ids), "data/docs")

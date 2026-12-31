@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+.chroma
+.env
+.env.*
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+app.log
+evals/results/answers.json
+evals/results/latest.json
