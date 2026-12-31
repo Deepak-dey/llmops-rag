@@ -38,6 +38,9 @@ sem = asyncio.Semaphore(1)  # limit concurrent judge calls
 lf = get_client()
 
 
+RETRY_WAITS = (10, 20, 40, 60)
+
+
 def _is_transient(msg: str) -> bool:
     """Return True if an error message indicates a retryable rate-limit, 503, or timeout."""
     low = msg.lower()
@@ -46,15 +49,15 @@ def _is_transient(msg: str) -> bool:
 
 async def run(metric, **kw):
     """Compute a single Ragas metric score, retrying transient 429/503/timeout errors."""
-    for attempt in range(3):
+    for attempt in range(len(RETRY_WAITS) + 1):
         try:
             return (await metric.ascore(**kw)).value
         except Exception as exc:
             msg = str(exc)
-            if _is_transient(msg) and attempt < 2:
-                wait = 15 * (attempt + 1)
-                log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/2)",
-                            type(metric).__name__, msg[:40], wait, attempt + 1)
+            if _is_transient(msg) and attempt < len(RETRY_WAITS):
+                wait = RETRY_WAITS[attempt]
+                log.warning("metric %s hit transient error (%s); retrying in %ds (attempt %d/%d)",
+                            type(metric).__name__, msg[:40], wait, attempt + 1, len(RETRY_WAITS))
                 await asyncio.sleep(wait)
                 continue
             log.exception("metric %s failed", type(metric).__name__)
@@ -93,7 +96,7 @@ async def is_refusal(r):
         "based on the provided context? Reply with ONLY YES or NO.\n\n"
         f"Response: {r['response']}"
     )
-    for attempt in range(3):
+    for attempt in range(len(RETRY_WAITS) + 1):
         try:
             resp = await client.chat.completions.create(
                 model=JUDGE,
@@ -109,10 +112,10 @@ async def is_refusal(r):
             return None
         except Exception as exc:
             msg = str(exc)
-            if _is_transient(msg) and attempt < 2:
-                wait = 15 * (attempt + 1)
-                log.warning("refusal check id=%s hit transient error (%s); retrying in %ds (attempt %d/2)",
-                            r["id"], msg[:40], wait, attempt + 1)
+            if _is_transient(msg) and attempt < len(RETRY_WAITS):
+                wait = RETRY_WAITS[attempt]
+                log.warning("refusal check id=%s hit transient error (%s); retrying in %ds (attempt %d/%d)",
+                            r["id"], msg[:40], wait, attempt + 1, len(RETRY_WAITS))
                 await asyncio.sleep(wait)
                 continue
             log.exception("refusal check failed for id=%s", r["id"])
