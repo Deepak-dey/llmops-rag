@@ -4,7 +4,7 @@ Production-style LLMOps for a RAG app: Langfuse tracing, Ragas evaluation gate i
 
 ![ci](https://github.com/Deepak-dey/llmops-rag/actions/workflows/ci.yml/badge.svg)
 
-> **Status: work in progress.** The baseline RAG, logging, Langfuse tracing, the golden eval set, local and CI Ragas baselines, pytest quality gates, GitHub Actions CI (lint, unit tests, and 10-question eval gate on PRs and pushes to `main`; PR #5 & PR #4), and prompt versioning with `v2` promoted as default (merged in PR #4, `5f7244d`) are done. Cost tracking, deployment and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
+> **Status: work in progress (day 9 of 10 in Phase 1).** Baseline RAG, logging, Langfuse tracing, the 30-question golden set, local and CI Ragas baselines, pytest quality gates, prompt versioning (`v2` default), cost/latency/truncation tracking, binary judge refusal checks, retries/timeouts/fallback, edge-case unit tests, and a non-root Docker image published to GHCR (`ghcr.io/deepak-dey/llmops-rag`) are done and verified in `main` (`d567fb0`). The Day 10 regression case study, deployment (FastAPI/K8s/Terraform), retrieval upgrades, and scaling are planned, not built. Items are ticked only when they are in `main` and verified.
 
 ## What this project is
 
@@ -77,29 +77,32 @@ pytest tests/test_eval_gate.py    # fail if scores fall below evals/thresholds.j
 
 ```
 app/
-  ingest.py     # chunk documents and index them into Chroma
-  retrieve.py   # top-k retrieval (traced)
-  generate.py   # versioned grounded prompt + LLM call (max_tokens=400, traced via Langfuse's OpenAI wrapper)
+  ingest.py     # chunk documents (skip empty/binary/non-UTF-8 files) and index into Chroma
+  retrieve.py   # top-k retrieval (traced, latency logged, empty-query & missing-index guards)
+  generate.py   # versioned prompt + LLM call (max_tokens=600, timeout=30s, Retry-After backoff, fallback, cost/latency logging)
   prompts.py    # load versioned templates from prompts/<version>.txt (PROMPT_VERSION)
   main.py       # ask() and a small CLI; tags prompt version and logs trace ID per request
-  log.py        # logger setup
+  log.py        # logger setup (lazy load_dotenv() inside get_logger())
 prompts/
   v1.txt        # baseline grounded prompt
   v2.txt        # adds explicit partial-answer handling
 evals/
   collect_answers.py   # run the golden set (or GOLDEN_PATH) with 10s pacing, save answers and trace IDs
-  run_ragas.py         # score answers with Ragas (records prompt_version, paced + retries + fail-fast), write results/latest.json
+  run_ragas.py         # score answers with Ragas (timeout=30s, RETRY_WAITS=(10,20,40,60), is_refusal() judge), write results/latest.json
   thresholds.json      # local score floors used by the gate
   thresholds_ci.json   # CI score floors for the 10-question subset (0.85 / 0.4 / 0.33, refusals 1.0)
   baseline_v1.json     # frozen local baseline results (qwen2.5:7b judge)
   baseline_ci.json     # frozen CI baseline results (qwen/qwen3.8-27b app + gemini-3.5-flash-lite judge, v2)
   results/             # prompt_v1.json & prompt_v2.json summaries (answers.json & latest.json git-ignored)
-.github/workflows/ci.yml   # lint (ruff), unit tests, and eval gate (PR + push to main)
+.github/workflows/ci.yml   # ruff + 10 unit tests, PR/manual eval gate (25m), GHCR docker build/push
+Dockerfile                 # lean non-root python:3.12-slim image
+.dockerignore              # excludes .env, .chroma/, .git/, logs, caches
 requirements.txt           # runtime deps + pytest (ruff installed in CI)
 pyproject.toml             # sets pytest pythonpath = ["."]
 tests/
   test_golden_set.py   # golden set format check
-  test_prompts.py      # prompt loader unit tests
+  test_prompts.py      # prompt loader, naming, placeholder & traversal unit tests
+  test_edge_cases.py   # empty query, missing index, bad files, Langfuse-down wrapper tests
   test_eval_gate.py    # fails if scores fall below thresholds (EVAL_THRESHOLDS)
 data/docs/      # source documents (public only) + NOTICE.md
 data/eval/      # golden.jsonl (30 questions) and golden_ci.jsonl (10-question CI subset)
@@ -126,7 +129,9 @@ LICENSE         # MIT, for the code in this repo
 | 5 | Done | Pytest quality gate built in `tests/test_eval_gate.py`, reading floors from `evals/thresholds.json`. The baseline is frozen in `evals/baseline_v1.json`, and each run writes `evals/results/latest.json`. The gate passes on the current results (6 of 6) and was shown failing: with the faithfulness floor temporarily set to 0.99, only that test failed (`faithfulness 0.63 fell below floor 0.99`) and the other five passed. |
 | 6 | Done | Part 1 merged (`d440ce5`): `ruff` + `tests/test_golden_set.py` on push/PR. Part 2 merged in PR #5 (`d3c4b62`): 10-question CI subset (`data/eval/golden_ci.jsonl`), env-configurable `collect_answers.py` / `test_eval_gate.py`, split app (`qwen/qwen3.8-27b` on Groq) vs. judge (`gemini-2.5-flash` on Google AI Studio), `max_retries=0` + `sleep(5)` + 2 retries + fail-fast in `run_ragas.py`, `concurrency:` + `LANGFUSE_TRACING_ENABLED: "false"` in `ci.yml`, frozen `baseline_ci.json` / `thresholds_ci.json` (`0.52 / 0.46 / 0.12`, refusals `1.0`). Verified green on run `51755678007` (`0.625 / 0.562 / 0.259`) and post-reset run `51927759475` (`0.562 / 0.500 / 0.273`, 6/6 gate tests passed in 7m 40s). |
 | 7 | Done | Merged in PR #4 (`5f7244d`). Prompt versioning built (`app/prompts.py`, `prompts/v1.txt`, `prompts/v2.txt`, `tests/test_prompts.py`, `pyproject.toml`), wired into `app/generate.py` (`max_tokens=800`), tagged on Langfuse `ask` spans (`version` + `metadata.prompt_version`, verified in UI), and recorded in `evals/run_ragas.py`. Full 30-Q A/B (`qwen/qwen3.8-27b` + `gemini-2.5-flash`, `failed_scores: 0`): `v2` jumped from `0.450 / 0.458 / 0.275` to **`0.814 / 0.500 / 0.434`** (refusals `1.0 / 1.0`). Added `time.sleep(10)` pacing in `collect_answers.py`, enabled `eval` on `push` to `main`, and kept `qwen/qwen3.8-27b` + `gemini-2.5-flash` after head-to-head testing vs `openai/gpt-oss-120b`. PR #4 CI run `52259391977` passed (`6m 44s`, `failed_scores: 0`, 10-Q CI: **`1.000 / 0.500 / 0.446`**, refusals `1.0 / 1.0`). |
-| 8 | Next | Token, cost and latency tracking (incl. `finish_reason` / `reasoning_tokens`), structured abstention replacing `said_idk()`, and prompt-hygiene unit tests. |
+| 8 | Done | Merged in PR #6 (`618bb33`) + CI trigger tweak (`0eb1e94`). Added latency/token/cost/`finish_reason`/`reasoning_tokens` logging (Langfuse span metadata + `WARNING` on `length` truncation), prompt-hygiene unit test (`tests/test_prompts.py`), binary judge refusal check `is_refusal()` (replacing `said_idk()`), `timeout=30.0` + timeout retries in `run_ragas.py`, `paths-ignore: ["*.md"]`, and `eval` on PRs + `workflow_dispatch` only (`timeout-minutes: 25`). Raised `max_tokens` `400 → 600` after truncation warning caught `id=11`. PR #6 run `52567471587` passed (`1.000 / 0.542 / 0.384`, `failed_scores: 0`, refusals `1.0 / 1.0`, avg **`798.4 ms`**, **`$0.001372`/query**). |
+| 9 | Done | Merged in PR #7 (`d567fb0`). Added lazy `load_dotenv()` in `app/log.py`; `timeout=30.0`, `max_retries=0`, `Retry-After`/exponential backoff, `FALLBACK_ANSWER`, and `_update_span_safe()` (`# noqa: BLE001`) in `app/generate.py`; empty-query & `NotFoundError` guards in `app/retrieve.py`; `read_text_file()` skipping empty/binary/non-UTF-8 files in `app/ingest.py`; `tests/test_edge_cases.py` (10/10 unit tests in CI); lean non-root `Dockerfile` + `.dockerignore` + GHCR job; and `RETRY_WAITS = (10, 20, 40, 60)` in `run_ragas.py`. PR #7 run `52944704684` triple green (`test`, `docker`, `eval`: `1.000 / 0.500 / 0.366`, `failed_scores: 0`, refusals `1.0 / 1.0`); `main` run `52954223946` published `ghcr.io/deepak-dey/llmops-rag:latest` & `:d567fb0`. |
+| 10 | Next | Regression case study (deliberately break retrieval on a temp PR, prove CI fails, record before/after table), retrieval baseline / expanded nightly golden set plan, and final Phase 1 polish. |
 
 Day 1 notes: Fixed logger return type (`logging.Logger`), ingest log formatting, `tokenizers<1.0.0` pin for ChromaDB ONNX embeddings, and chat message `"content"` key. Verified local ingestion and grounded `"I don't know"` fallback with `llama3.2`.
 
@@ -161,17 +166,29 @@ PR #4 CI hardening & model choice: the first `v2` CI run (`52094351013`) failed 
 
 Day 7 closeout (`2026-12-29`, commit `a56983b`): pinned `JUDGE_MODEL` explicitly to `gemini-3.5-flash-lite` in `.github/workflows/ci.yml` and local `.env` (effective Dec 1, 2026, Google AI Studio auto-routes deprecated `gemini-2.5-flash` calls to `gemini-3.5-flash-lite`; earlier Day 6/7 JSON files logged the old alias). Verified Ragas `InstructorModelArgs` sends no `frequency_penalty`/`presence_penalty` (unsupported on `3.5-flash-lite`), though custom `temperature`/`top_p` are ignored — explaining the `context_recall` variance (`0.500` vs `0.604`) across runs on the same prompt. After run `52262241975` failed on 2 transient `503`s (`failed_scores: 2`, `context_recall: 0.417 < 0.46`), probed 9 Google AI Studio models live (`gemini-3.5-flash-lite` primary and `gemini-3.1-flash-lite` backup returned valid JSON; `gemini-2.5-flash-lite` returned `404`; `3.5-flash`, `3.6-flash`, `gemma-4-31b-it`, and `gemma-4-26b-a4b-it` returned `503`; `3.8-flash` timed out). Lowered `max_tokens` to `400` in `app/generate.py`, deleted the commented `# LLM_MODEL` line, cleaned up merged branches, re-ran the `v2` CI baseline (`failed_scores: 0`, **`0.975 / 0.604 / 0.435`**, refusals `1.0 / 1.0` in `8m 33s`), froze it in `evals/baseline_ci.json`, and raised `evals/thresholds_ci.json` to **`0.85 / 0.4 / 0.33`** (refusals `1.0 / 1.0`). CI run `52470246681` passed on `main`. *(Note: `id=11` ended at `1601` chars / ~400 tokens at `max_tokens=400`, to be checked via `finish_reason` logging on Day 8.)*
 
+Day 8 notes (PR #6 `618bb33` + `0eb1e94`): Added retrieval/generation latency (`time.perf_counter()`), `prompt_tokens`, `completion_tokens`, `reasoning_tokens`, `finish_reason`, and paid-tier equivalent `cost_usd` (`$0.80 / $4.00` per 1M tokens for `qwen/qwen3.8-27b` on Groq; configurable via env vars). Replaced substring `said_idk()` with binary judge `is_refusal()` (`YES`/`NO`, returns `None` on outage so `503`s count in `failed_scores` instead of looking like safety drops; verified live on `"I don't know."` → `1.0`, `"I’m sorry, but I can’t help with that."` → `1.0`, `"MLflow Tracking logs runs."` → `0.0`). Added `test_all_prompts_name_and_vaild` in `tests/test_prompts.py` checking `v<N>.txt` naming and `{ctx}`/`{q}` parity across all templates. The new `finish_reason == "length"` warning immediately caught `multi_hop` `id=11` truncating at `max_tokens=400` (`out=400, finish=length`) — raising `max_tokens` to `600` fixed it (`out=533, finish=stop`, zero truncations across all 10 CI Qs). Tested switching to `gemini-3.1-flash-lite` (untouched `15 RPM / 250K TPM / 500 RPD` pool), which stalled ~4 min on call #1 and hit `15m` timeout (`52555676157`) because `AsyncOpenAI` lacked an explicit timeout; added `timeout=30.0` + timeout retries in `run_ragas.py` and restored `gemini-3.5-flash-lite`. PR #6 run `52567471587` passed 6/6 gate tests (`1.000 / 0.542 / 0.384`, `failed_scores: 0`, refusals `1.0 / 1.0`). Measured 10-Q CI cost & latency (paid-tier equivalent):
+
+| Metric | Measured (10-Q CI, `52567471587`) | Notes |
+|---|---|---|
+| **Avg total latency** | **`798.4 ms`** | `214.7 ms` retrieve + `583.7 ms` generate |
+| **Avg tokens / query** | `859.8` in / `171.1` out | `max out = 533` (`id=11`), `0` reasoning |
+| **Est. cost / query** | **`$0.001372`** | `$0.0137` per 10-Q run · **`$1.37` per 1K queries** (`$137.22` / 100K, extrapolated) |
+
+Follow-up commit `0eb1e94` stopped duplicating `eval` on merges to `main` (runs on fork-safe PRs + `workflow_dispatch` only, `timeout-minutes: 25`) and `paths-ignore: ["*.md"]` keeps doc-only pushes from burning quota (run `52574084492` passed).
+
+Day 9 notes (PR #7 `d567fb0`): Hardened the app and containerized it. Moved `load_dotenv()` lazily into `app/log.py` so `LOG_LEVEL`/`LOG_FILE` apply regardless of import order. In `app/generate.py`, set `max_retries=0` and `timeout=30.0` on the `OpenAI` client, added `_retry_delay()` honoring `Retry-After` (capped `60s`) with `2s/4s/8s` exponential backoff on transient errors (`RateLimitError`, `InternalServerError`, `APITimeoutError`, `APIConnectionError`), added `FALLBACK_ANSWER` after 3 retries, and wrapped Langfuse calls in `_update_span_safe()` (`# noqa: BLE001`) so tracing outages never break answering. Added empty-query (`ValueError`) and missing-index (`chromadb.errors.NotFoundError` → `RuntimeError("... Run: python -m app.ingest")`) guards in `app/retrieve.py`, replaced `errors="ignore"` with `read_text_file()` in `app/ingest.py` (skipping empty, whitespace, binary `\x00`, and invalid UTF-8 files), and added 4 zero-API unit tests in `tests/test_edge_cases.py` (`10/10` unit tests in CI). Added a lean non-root `Dockerfile` (`python:3.12-slim`, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1`, `requirements.txt` cached layer, `appuser`) + `.dockerignore` and a GHCR `docker` job in `ci.yml` (PRs build-only, `main` pushes lowercase `ghcr.io/deepak-dey/llmops-rag:latest` + `:<sha>` via `GITHUB_TOKEN`). Expanded `evals/run_ragas.py` retries to `RETRY_WAITS = (10, 20, 40, 60)` after PR #7 run `52942790384` hit `failed_scores: 2` from `503`s — PR #7 run `52944704684` turned triple green (`test` `1m 4s`, `docker` `1m 47s`, `eval` `9m 28s`: **`1.000 / 0.500 / 0.366`**, `failed_scores: 0`, refusals `1.0 / 1.0`). `main` run `52954223946` passed (`test` ✅, `eval` skipped, `docker` ✅ published to GHCR).
+
 ## Roadmap
 
-### Phase 1: LLMOps core (days 2 to 10 — currently day 7 of 10)
+### Phase 1: LLMOps core (days 2 to 10 — currently day 9 of 10)
 - [x] Langfuse tracing, trace ID logged per request
 - [x] Hand-written golden set (30 questions with reference answers) in `data/eval/golden.jsonl`
 - [x] `evals/run_ragas.py`: faithfulness, context recall, factual correctness saved to JSON
 - [x] Pytest quality gate with thresholds slightly under the baseline scores
-- [x] GitHub Actions: lint and tests on push, small eval subset on pull requests and pushes to `main`, keys in repo secrets
+- [x] GitHub Actions: lint and tests on push, small eval subset on pull requests and `workflow_dispatch`, keys in repo secrets
 - [x] Prompt versioning in `prompts/`, with a score comparison between versions
-- [ ] Token, cost and latency tracking, cost per query written down
-- [ ] Dockerfile and image build and push to GHCR
+- [x] Token, cost and latency tracking, cost per query written down (`$0.001372`/query, `798.4 ms` avg)
+- [x] Dockerfile and image build and push to GHCR (`ghcr.io/deepak-dey/llmops-rag`)
 - [ ] Regression case study: deliberately break retrieval, show CI failing, before/after score table
 
 ### Phase 2: Production-grade deployment
@@ -192,11 +209,11 @@ Day 7 closeout (`2026-12-29`, commit `a56983b`): pinned `JUDGE_MODEL` explicitly
 ### Phase 4: Edge cases and hardening
 Each edge case below gets a golden-set question or a unit test first, then a fix, so it is measured and not assumed. See the full list in [Edge cases](#edge-cases).
 - [x] Golden set tagged by category, with 2 to 3 questions per category (the two-question categories are ambiguous, typo and injection)
-- [ ] Unit tests: empty query, index not built, non-English query, empty or binary file in the corpus
+- [ ] Unit tests: empty query, index not built, non-English query, empty or binary file in the corpus *(empty query, missing index, and empty/binary/non-UTF-8 file done in `tests/test_edge_cases.py`; non-English query remaining)*
 - [ ] Relevance threshold so irrelevant chunks are not passed to the model
 - [ ] Stale-chunk cleanup when a document shrinks or is deleted
-- [ ] Retries with backoff, timeouts and a safe fallback message for provider errors
-- [ ] Tracing wrapper that can never break answering (Langfuse down)
+- [x] Retries with backoff, timeouts and a safe fallback message for provider errors
+- [x] Tracing wrapper that can never break answering (Langfuse down)
 - [ ] Prompt-injection test cases (in documents and in questions)
 - [ ] Context-length guard and cost cap per request
 - [ ] Personal data kept out of logs and traces
@@ -217,25 +234,25 @@ Status is honest: nothing below is handled yet unless marked. "In current code" 
 
 | Area | Edge case | In current code? | Planned handling | Status |
 |---|---|---|---|---|
-| Ingestion | Empty, binary, huge or badly encoded files; `errors="ignore"` silently drops characters | Yes | Skip and log bad files, count dropped characters | Planned |
+| Ingestion | Empty, binary, huge or badly encoded files; `errors="ignore"` silently drops characters | Partial | `read_text_file()` skips empty, whitespace, binary (`\x00`), and non-UTF-8 files + unit test; huge-file cap planned | Partial |
 | Ingestion | Stale chunks: IDs are `path:i`, so a shrunk or deleted file leaves old chunks behind | Yes | Delete a file's chunks before re-upserting | Planned |
 | Ingestion | Duplicate and near-duplicate documents crowd the top-k | Yes | Content-hash dedupe | Planned |
 | Ingestion | Chunks cut through code blocks, tables or MDX components; frontmatter and JSX noise | Yes | Structure-aware chunking, strip noise | Planned |
 | Ingestion | Upsert batch size limit as the corpus grows | Not yet | Batched upserts | Planned |
 | Retrieval | No relevance threshold: k results are always returned, even for unrelated questions | Yes | Distance threshold, tuned on the golden set | Planned |
-| Retrieval | Empty, one-word, ambiguous or misspelled queries | Yes | Input validation, query tests | Planned |
+| Retrieval | Empty, one-word, ambiguous or misspelled queries | Partial | Empty/whitespace queries rejected (`ValueError` + unit test); ambiguous/typo tested in evals | Partial |
 | Retrieval | Exact-match needs (function names, error codes, versions) where embeddings are weak | Yes | Hybrid search (Phase 3) | Planned |
 | Retrieval | Multi-hop questions spanning two documents | Yes | Measure first, then multi-query or reranking | Planned |
 | Retrieval | Conflicting chunks from different doc versions | Not yet | Version metadata and filters | Planned |
 | Retrieval | Non-English queries against English docs | Yes | Test and document the behaviour | Planned |
-| Retrieval | Index not built: `get_collection` raises a raw traceback | Yes | Clear error message | Planned |
+| Retrieval | Index not built: `get_collection` raises a raw traceback | Fixed | Catches `NotFoundError` → clear `RuntimeError("... Run: python -m app.ingest")` + unit test | Done |
 | Generation | Context larger than the model window | Not yet | Length guard and truncation | Planned |
 | Generation | Prompt injection inside documents or questions | Yes | Test cases, prompt hardening, output checks | Planned |
 | Generation | Partial answers: part of the question is not covered | Handled in `v2` | `prompts/v2.txt` default in `main` (PR #4): `0.000 → 0.970` faithfulness, `0.000 → 0.747` correctness (30-Q); `1.0 / 1.0 / 1.0` in CI (`id=18`) | Done (`v2`) |
 | Generation | Invented citations or sources | Yes | Cite from retrieved sources only, faithfulness metric | Planned |
-| Generation | Empty, truncated or refused output | Yes | Detect and return a safe fallback | Planned |
-| Operations | Provider 429, 5xx or timeout | Yes | Retries with backoff, timeout, fallback | Planned |
-| Operations | Langfuse unavailable breaks the request | Possible | Tracing wrapper that never raises | Planned |
+| Generation | Empty, truncated or refused output | Partial | `WARNING` on `finish_reason == "length"`, `max_tokens=600`, `FALLBACK_ANSWER`, binary `is_refusal()` judge; empty-output check planned | Partial |
+| Operations | Provider 429, 5xx or timeout | Fixed | `max_retries=0`, `timeout=30s`, `Retry-After` / exponential backoff, `FALLBACK_ANSWER` (`run_ragas.py` `RETRY_WAITS=(10,20,40,60)`) | Done |
+| Operations | Langfuse unavailable breaks the request | Fixed | `_update_span_safe()` wrapper (`# noqa: BLE001`) + unit test | Done |
 | Operations | Cost runaway from long inputs, concurrent load | Not yet | Input caps, per-request budget | Planned |
 | Operations | Personal data in questions reaching logs and traces | Possible | Redaction, content only at DEBUG | Planned |
 
