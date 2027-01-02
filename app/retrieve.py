@@ -10,7 +10,7 @@ from app.log import get_logger
 log = get_logger(__name__)
 
 @observe()
-def retrieve(query, k=4):
+def retrieve(query, k=1):
     """Retrieve documents from ChromaDB based on a query or question."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError("Query must not be empty")
